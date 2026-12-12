@@ -117,6 +117,14 @@ TurnInfo::TurnInfo(TurnInfoCache * sharedCache, const CGHeroInstance * target, i
 		const auto & bonuses = sharedCache->flyingMovement.getBonusList(target, selector);
 		flyingMovementTest = bonuses->getFirst(daySelector) != nullptr;
 		flyingMovementValue = bonuses->valOfBonuses(daySelector);
+		for(const auto & bonus : *bonuses)
+		{
+			if(bonus->source != BonusSource::SPELL_EFFECT || !daySelector(bonus.get()))
+				continue;
+			const auto spell = bonus->sid.as<SpellID>();
+			if(target->learnedRealmMagicLevel(spell) > 0)
+				realmFlyingMovement = true;
+		}
 	}
 
 	{

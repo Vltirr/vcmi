@@ -675,13 +675,20 @@ bool shouldVisit(const Nullkiller * aiNk, const CGHeroInstance * hero, const CGO
 	switch(obj->ID)
 	{
 	case Obj::TOWN:
-		if(relations == PlayerRelations::SAME_PLAYER && aiNk->cc->getSettings().getBoolean(EGameSettings::TOWNS_SHARED_MAGE_GUILDS))
+		if(relations == PlayerRelations::SAME_PLAYER)
 		{
 			const auto * town = dynamic_cast<const CGTownInstance *>(obj);
 			if(town && town->mageGuildLevel() > 0 && !town->getVisitingHero())
-				for(const auto & entry : aiNk->cc->getArcaneArchive(hero->getOwner()))
-					if(hero->canLearnSpell(entry.first.toSpell(), true))
-						return true;
+			{
+				if(aiNk->cc->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+					for(const auto & [spell, researched] : aiNk->cc->getPlayerState(hero->getOwner())->realmMagicResearch)
+						if(hero->realmMagicLevelToLearn(spell, researched) > 0)
+							return true;
+				if(aiNk->cc->getSettings().getBoolean(EGameSettings::TOWNS_SHARED_MAGE_GUILDS))
+					for(const auto & entry : aiNk->cc->getArcaneArchive(hero->getOwner()))
+						if(!entry.second.empty() && hero->canLearnSpell(entry.first.toSpell(), true))
+							return true;
+			}
 		}
 		return relations == PlayerRelations::ENEMIES;
 	case Obj::HERO: //never visit our heroes at random

@@ -25,6 +25,7 @@ public:
 	void add(MetaString && description, Severity severity = CRITICAL) override;
 
 	void getAll(std::vector<std::string> & target) const override;
+	void getAll(std::vector<std::string> & target, const ITranslator & translator) const;
 //	void getMostSevere(std::vector<std::string> & target) const;
 //	std::string getMostSevere() const;
 private:

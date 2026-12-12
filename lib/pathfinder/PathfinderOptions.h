@@ -9,6 +9,8 @@
  */
 #pragma once
 
+#include "../int3.h"
+
 class INodeStorage;
 class IPathfindingRule;
 class CPathfinderHelper;
@@ -80,6 +82,9 @@ struct DLL_LINKAGE PathfinderOptions
 
 	/// Dimension Door creates explicit teleport edges in AI path search instead of enabling a movement layer.
 	bool useDimensionDoor;
+
+	/// Optional starting tile for reachability queries made while a hero is airborne.
+	std::optional<int3> startTile;
 
 	/// <summary>
 	/// For AI. AI pathfinder needs to ignore this rule as it simulates battles on the way

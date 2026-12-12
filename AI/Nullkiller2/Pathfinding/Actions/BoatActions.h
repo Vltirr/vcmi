@@ -41,6 +41,7 @@ namespace AIPathfinding
 			const AIPathNode * srcNode) const override;
 
 		bool canAct(const Nullkiller * aiNk, const AIPathNode * source) const override;
+		bool usesRealmBoat(const CGHeroInstance * hero) const;
 
 		const ChainActor * getActor(const ChainActor * sourceActor) const override;
 

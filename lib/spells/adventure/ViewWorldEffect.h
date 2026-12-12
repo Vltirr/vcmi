@@ -14,6 +14,7 @@
 
 class ViewWorldEffect final : public IAdventureSpellEffect
 {
+	const CSpell * owner;
 	std::vector<MapObjectID> filteredObjects;
 	bool showTerrain = false;
 

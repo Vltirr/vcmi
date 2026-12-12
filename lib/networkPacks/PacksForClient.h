@@ -272,6 +272,26 @@ struct DLL_LINKAGE SetResources : public CPackForClient, public scripting::ApiSh
 	}
 };
 
+struct DLL_LINKAGE SetRealmMagicResearch : public CPackForClient
+{
+	PlayerColor player;
+	SpellID spell;
+	int level = 0;
+	int64_t arcaneKnowledge = 0;
+	int64_t highArcana = 0;
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & player;
+		h & spell;
+		h & level;
+		h & arcaneKnowledge;
+		h & highArcana;
+	}
+};
+
 struct DLL_LINKAGE SetPrimarySkill : public CPackForClient
 {
 	void visitTyped(ICPackVisitor & visitor) override;
@@ -372,6 +392,7 @@ struct DLL_LINKAGE ChangeSpells : public CPackForClient
 	ObjectInstanceID hid;
 	std::set<SpellID> spells;
 	bool eagleEyeBonus = false;
+	std::map<SpellID, int> realmMagicVersions;
 
 	template <typename Handler> void serialize(Handler & h)
 	{
@@ -379,6 +400,8 @@ struct DLL_LINKAGE ChangeSpells : public CPackForClient
 		h & hid;
 		h & spells;
 		h & eagleEyeBonus;
+		if(h.hasFeature(Handler::Version::REALM_MAGIC_RESEARCH))
+			h & realmMagicVersions;
 	}
 };
 
@@ -732,6 +755,7 @@ struct DLL_LINKAGE TryMoveHero : public CPackForClient
 	FowTilesType fowRevealed;
 	/// If hero moves on guarded tile, this field will be set to visitable pos of attacked wandering monster
 	int3 attackedFrom = int3(-1);
+	bool realmMagicOverflight = false;
 
 	void visitTyped(ICPackVisitor & visitor) override;
 
@@ -749,6 +773,8 @@ struct DLL_LINKAGE TryMoveHero : public CPackForClient
 		h & movePoints;
 		h & fowRevealed;
 		h & attackedFrom;
+		if(h.hasFeature(Handler::Version::REALM_MAGIC_RESEARCH))
+			h & realmMagicOverflight;
 
 		std::string fow;
 		for (const auto & tile : fowRevealed)
@@ -1574,6 +1600,8 @@ struct DLL_LINKAGE ShowWorldViewEx : public CPackForClient
 {
 	PlayerColor player;
 	bool showTerrain; // TODO: send terrain state
+	int3 terrainCenter;
+	int64_t terrainRadius = -1;
 
 	std::vector<ObjectPosInfo> objectPositions;
 
@@ -1582,6 +1610,11 @@ struct DLL_LINKAGE ShowWorldViewEx : public CPackForClient
 		h & player;
 		h & showTerrain;
 		h & objectPositions;
+		if(h.hasFeature(Handler::Version::REALM_MAGIC_RESEARCH))
+		{
+			h & terrainCenter;
+			h & terrainRadius;
+		}
 	}
 
 protected:

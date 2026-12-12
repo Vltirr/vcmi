@@ -36,6 +36,7 @@ public:
 	void visitEndTurn(EndTurn & pack) override;
 	void visitDismissHero(DismissHero & pack) override;
 	void visitMoveHero(MoveHero & pack) override;
+	void visitPrepareRealmMagicFlight(PrepareRealmMagicFlight & pack) override;
 	void visitCastleTeleportHero(CastleTeleportHero & pack) override;
 	void visitArrangeStacks(ArrangeStacks & pack) override;
 	void visitBulkMoveArmy(BulkMoveArmy & pack) override;
@@ -45,6 +46,7 @@ public:
 	void visitDisbandCreature(DisbandCreature & pack) override;
 	void visitBuildStructure(BuildStructure & pack) override;
 	void visitSpellResearch(SpellResearch & pack) override;
+	void visitResearchRealmMagic(ResearchRealmMagic & pack) override;
 	void visitVisitTownBuilding(VisitTownBuilding & pack) override;
 	void visitRecruitCreatures(RecruitCreatures & pack) override;
 	void visitUpgradeCreature(UpgradeCreature & pack) override;

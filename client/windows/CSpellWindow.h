@@ -35,10 +35,19 @@ class CSpellWindow : public CWindowObject, public IVideoHolder
 {
 	class LevelTab;
 	class Favorites;
+	struct SpellEntry
+	{
+		const CSpell * spell;
+		int realmLevel = 0;
+		operator const CSpell *() const { return spell; }
+		const CSpell * operator->() const { return spell; }
+	};
 	class SpellArea : public CIntObject
 	{
 		const CSpell * mySpell;
 		int schoolLevel; //range: 0 none, 3 - expert
+		int realmLevel = 0;
+		std::string temporaryRequirement;
 		CSpellWindow * owner;
 		std::shared_ptr<CPicture> image;
 		std::shared_ptr<CPicture> schoolBorder;
@@ -51,7 +60,7 @@ class CSpellWindow : public CWindowObject, public IVideoHolder
 	public:
 		SpellArea(Rect pos, CSpellWindow * owner);
 		~SpellArea();
-		void setSpell(const CSpell * spell);
+		void setSpell(const CSpell * spell, int version = 0);
 
 		void clickPressed(const Point & cursorPosition) override;
 		void showPopupWindow(const Point & cursorPosition) override;
@@ -96,6 +105,7 @@ class CSpellWindow : public CWindowObject, public IVideoHolder
 
 	std::shared_ptr<SpellbookSchoolTabs> schoolTab;
 	std::vector<std::shared_ptr<CAnimImage>> schoolTabCustom;
+	std::vector<std::shared_ptr<InteractiveArea>> customSchoolAreas;
 	std::shared_ptr<CAnimImage> schoolPicture;
 	std::shared_ptr<CPicture> schoolPictureCustom;
 
@@ -163,7 +173,7 @@ class CSpellWindow : public CWindowObject, public IVideoHolder
 	bool hasSchoolHeader() const;
 	void addSchool(SpellSchool school);
 	int currentPage; //changes when corners are clicked
-	std::vector<const CSpell *> mySpells; //all spels in this spellbook
+	std::vector<SpellEntry> mySpells;
 	std::optional<PlayerColor> archiveOwner;
 	std::map<SpellID, std::vector<ObjectInstanceID>> archiveSpells;
 	std::shared_ptr<CanvasImage> archiveBackdrop;
@@ -184,7 +194,11 @@ class CSpellWindow : public CWindowObject, public IVideoHolder
 
 	void processSpells();
 	bool isSpellUnavailable(const CSpell * spell) const;
-	bool isSpellBlockedByWisdom(const CSpell * spell) const;
+	std::string spellTemporaryBlockReason(const CSpell * spell) const;
+	int displayedSpellLevel(const CSpell * spell) const;
+	int displayedRealmMagicLevel(const CSpell * spell) const;
+	std::string displayedSpellDescription(const CSpell * spell, int schoolLevel, int realmLevel = 0) const;
+	bool isSpellBlockedByWisdom(const CSpell * spell, int realmLevel = 0) const;
 	void toggleSpellAvailability();
 	void updateAvailabilityBookmark();
 	void searchInput();

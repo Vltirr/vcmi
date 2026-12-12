@@ -39,10 +39,10 @@ void MapViewController::setViewCenter(const int3 & position)
 	setViewCenter(Point(position) * model->getSingleTileSize() + model->getSingleTileSize() / 2, position.z);
 }
 
-void MapViewController::setViewCenter(const Point & position, int level)
+void MapViewController::setViewCenter(const Point & position, int level, int leftPadding)
 {
 	Point upperLimit = Point(context->getMapSize()) * model->getSingleTileSize();
-	Point lowerLimit = Point(0, 0);
+	Point lowerLimit = Point(-leftPadding, 0);
 
 	if(worldViewContext)
 	{
@@ -715,10 +715,12 @@ void MapViewController::resetContext()
 	animationWait.setFree();
 }
 
-void MapViewController::setTerrainVisibility(bool showAllTerrain)
+void MapViewController::setTerrainVisibility(bool showAllTerrain, const int3 & center, int64_t radius)
 {
 	assert(spellViewContext);
 	spellViewContext->showAllTerrain = showAllTerrain;
+	spellViewContext->terrainCenter = center;
+	spellViewContext->terrainRadius = radius;
 }
 
 void MapViewController::setOverlayVisibility(const std::vector<ObjectPosInfo> & objectPositions)

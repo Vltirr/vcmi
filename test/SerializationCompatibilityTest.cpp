@@ -13,6 +13,8 @@
 #include "../lib/gameState/ReplayLog.h"
 #include "../lib/networkPacks/PacksForClientBattle.h"
 #include "../lib/serializer/CMemorySerializer.h"
+#include "../lib/spells/RealmMagic.h"
+#include "../lib/mapping/CMapHeader.h"
 
 namespace
 {
@@ -20,6 +22,64 @@ ESerializationVersion forkVersion(ESerializationVersion upstream, int32_t revisi
 {
 	return static_cast<ESerializationVersion>(0x40000000 | (static_cast<int32_t>(upstream) << 8) | revision);
 }
+}
+
+TEST(SerializationCompatibilityTest, mapStartingResearchSurvivesSavingAndOlderHeadersRemainReadable)
+{
+	for(const auto version : {ESerializationVersion::CURRENT, forkVersion(ESerializationVersion::UPSTREAM_CURRENT, serializationForkVersion(ESerializationVersion::REALM_MAGIC_RESEARCH))})
+	{
+		PlayerInfo original;
+		original.canHumanPlay = true;
+		original.realmMagicResearch[SpellID(9)] = 4;
+		CMemorySerializer memory;
+		memory.oser.version = version;
+		memory.iser.version = version;
+		memory.oser & original;
+		PlayerInfo restored;
+		memory.iser & restored;
+		EXPECT_TRUE(restored.canHumanPlay);
+		if(version == ESerializationVersion::CURRENT)
+			EXPECT_EQ(restored.realmMagicResearch, original.realmMagicResearch);
+		else
+			EXPECT_TRUE(restored.realmMagicResearch.empty());
+	}
+}
+
+TEST(RealmMagicResearchTest, creditsOnlyTheVersionBeingReplaced)
+{
+	const RealmMagic::Version first{1, 3, 40, 12};
+	const RealmMagic::Version second{2, 7, 80, 20};
+	const RealmMagic::Version third{3, 12, 160, 40};
+	const auto boughtSecond = RealmMagic::researchBalances(120, 0, second, &first);
+	ASSERT_TRUE(boughtSecond);
+	EXPECT_EQ(boughtSecond->arcaneKnowledge, 80);
+	const auto boughtThird = RealmMagic::researchBalances(boughtSecond->arcaneKnowledge, 0, third, &second);
+	ASSERT_TRUE(boughtThird);
+	EXPECT_EQ(boughtThird->arcaneKnowledge, 0);
+	EXPECT_FALSE(RealmMagic::researchBalances(79, 0, third, &second));
+	EXPECT_FALSE(RealmMagic::researchBalances(120, 0, second, &second));
+}
+
+TEST(RealmMagicResearchTest, requiresFullPaymentWhenCurrenciesDiffer)
+{
+	const RealmMagic::Version third{3, 12, 160, 50};
+	const RealmMagic::Version fourth{4, 17, 50, 100};
+	EXPECT_FALSE(RealmMagic::researchBalances(1000, 49, fourth, &third));
+	const auto upgraded = RealmMagic::researchBalances(3, 50, fourth, &third);
+	ASSERT_TRUE(upgraded);
+	EXPECT_EQ(upgraded->arcaneKnowledge, 163);
+	EXPECT_EQ(upgraded->highArcana, 0);
+}
+
+TEST(RealmMagicResearchTest, appliesPlanePenaltyBeforeExactRadiusComparison)
+{
+	const int3 origin(0, 0, 0);
+	EXPECT_TRUE(RealmMagic::withinRadius(origin, int3(9, 12, 0), 15, 5));
+	EXPECT_FALSE(RealmMagic::withinRadius(origin, int3(15, 1, 0), 15, 5));
+	EXPECT_TRUE(RealmMagic::withinRadius(origin, int3(6, 8, 1), 15, 5));
+	EXPECT_FALSE(RealmMagic::withinRadius(origin, int3(10, 1, 1), 15, 5));
+	EXPECT_EQ(RealmMagic::comparePortalDistance(origin, int3(6, 8, 1), int3(9, 12, 0)), 0);
+	EXPECT_LT(RealmMagic::comparePortalDistance(origin, int3(6, 8, 1), int3(15, 1, 0)), 0);
 }
 
 TEST(SerializationCompatibilityTest, distinguishesOfficialFieldsFromForkFields)

@@ -160,6 +160,8 @@ set(vcmiclientcommon_SRCS
 	windows/CQuestLog.cpp
 	windows/CScenarioEventJournal.cpp
 	windows/CSpellWindow.cpp
+	windows/CRealmMagicWindow.cpp
+	RealmMagicAppearance.cpp
 	windows/CTutorialWindow.cpp
 	windows/wiki/WikiCommon.cpp
 	windows/wiki/WikiWindow.cpp
@@ -392,6 +394,8 @@ set(vcmiclientcommon_HEADERS
 	windows/CQuestLog.h
 	windows/CScenarioEventJournal.h
 	windows/CSpellWindow.h
+	windows/CRealmMagicWindow.h
+	RealmMagicAppearance.h
 	windows/CTutorialWindow.h
 	windows/wiki/WikiCommon.h
 	windows/wiki/WikiWindow.h

@@ -93,6 +93,8 @@
 #include "../lib/serializer/CSaveFile.h"
 
 #include "../lib/spells/CSpell.h"
+#include "../lib/spells/RealmMagic.h"
+#include <vcmi/spells/Service.h>
 
 #include <vstd/RNG.h>
 #include <vstd/CLoggerBase.h>
@@ -703,7 +705,7 @@ void CGameHandler::tick(int millisecondsPassed)
 	turnTimerHandler->update(millisecondsPassed);
 }
 
-void CGameHandler::giveSpells(const CGTownInstance *t, const CGHeroInstance *h)
+void CGameHandler::giveSpells(const CGTownInstance *t, const CGHeroInstance *h, bool learnRealmVersions)
 {
 	if (!h->hasSpellbook())
 		return; //hero hasn't spellbook
@@ -713,7 +715,8 @@ void CGameHandler::giveSpells(const CGTownInstance *t, const CGHeroInstance *h)
 	{
 		offered.clear();
 		for(const auto & entry : gs->getArcaneArchive(h->getOwner()))
-			offered.insert(entry.first);
+			if(!entry.second.empty())
+				offered.insert(entry.first);
 	}
 	ChangeSpells cs;
 	cs.hid = h->id;
@@ -721,7 +724,14 @@ void CGameHandler::giveSpells(const CGTownInstance *t, const CGHeroInstance *h)
 	for(const auto spell : offered)
 		if(h->canLearnSpell(spell.toSpell(), true))
 			cs.spells.insert(spell);
-	if (!cs.spells.empty())
+	if(learnRealmVersions && t->mageGuildLevel() > 0 && t->getOwner() == h->getOwner() && gameInfo().getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+	{
+		const auto * player = gameInfo().getPlayerState(h->getOwner());
+		for(const auto & [spell, researched] : player->realmMagicResearch)
+			if(const int version = h->realmMagicLevelToLearn(spell, researched); version > 0)
+				cs.realmMagicVersions[spell] = version;
+	}
+	if (!cs.spells.empty() || !cs.realmMagicVersions.empty())
 		sendAndApply(cs);
 }
 
@@ -748,6 +758,36 @@ void CGameHandler::addQuest(const PlayerColor & player, const QuestInfo & quest)
 	aq.player = player;
 	aq.quest = quest;
 	sendAndApply(aq);
+}
+
+RealmMagic::TravelAccessQuery & CGameHandler::getFlightAccess(const CGHeroInstance & hero)
+{
+	const auto origin = hero.realmMagicFlightOrigin.value_or(hero.visitablePos());
+	auto & access = flightAccess[hero.id];
+	if(!access.query || access.hero.lock().get() != &hero || access.origin != origin || !access.query->isCurrent())
+	{
+		access.hero = gameState().getMap().objects.at(hero.id.getNum());
+		access.origin = origin;
+		access.query = std::make_unique<RealmMagic::TravelAccessQuery>(gameInfo(), hero, origin);
+	}
+	return *access.query;
+}
+
+bool CGameHandler::prepareRealmMagicFlight(ObjectInstanceID hid, const std::vector<int3> & landingTiles)
+{
+	const auto * hero = gameInfo().getHero(hid);
+	const auto * fly = LIBRARY->spells()->getByName("core:fly");
+	const auto size = gameInfo().getMapSize();
+	if(!hero || !fly || !gameInfo().getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+		|| hero->learnedRealmMagicLevel(fly->getId()) == 0 || hero->inBoat()
+		|| !hero->hasBonus(Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(fly->getId())).And(Selector::type()(BonusType::FLYING_MOVEMENT)))
+		|| landingTiles.empty() || landingTiles.size() > static_cast<size_t>(size.x) * size.y * size.z
+		|| std::ranges::any_of(landingTiles, [&](const auto & tile) { return !gameInfo().isInTheMap(tile); }))
+		return false;
+	auto & access = getFlightAccess(*hero);
+	for(const auto & tile : landingTiles)
+		access.canLand(tile);
+	return true;
 }
 
 bool CGameHandler::moveHero(ObjectInstanceID hid, int3 dst, EMovementMode movementMode, bool transit, PlayerColor asker, const EPathfindingLayer & layer)
@@ -779,6 +819,22 @@ bool CGameHandler::moveHero(ObjectInstanceID hid, int3 dst, EMovementMode moveme
 
 	if (const ObjectInstanceID objectID = t.objectVisitedBy(h->id); objectID.hasValue())
 		objectToVisit = gameState().getObjInstance(objectID);
+
+	const CGTownInstance * garrisonDestination = nullptr;
+	if(movementMode == EMovementMode::TOWN_PORTAL_GARRISON)
+	{
+		for(const auto objectID : t.visitableObjects)
+			if(const auto * town = dynamic_cast<const CGTownInstance *>(gameState().getObjInstance(objectID));
+				town && town->visitablePos() == hmpos && town->getVisitingHero() && !town->getGarrisonHero()
+					&& gameInfo().getPlayerRelations(h->getOwner(), town->getOwner()) != PlayerRelations::ENEMIES)
+			{
+				garrisonDestination = town;
+				objectToVisit = town;
+				break;
+			}
+		if(!garrisonDestination)
+			return false;
+	}
 
 	if (gameInfo().isInTheMap(guardPos))
 	{
@@ -845,6 +901,16 @@ bool CGameHandler::moveHero(ObjectInstanceID hid, int3 dst, EMovementMode moveme
 	const bool movingOntoObstacle = t.blocked() && !t.visitable();
 	const bool objectCoastVisitable = objectToVisit && objectToVisit->isCoastVisitable();
 	const bool movingOntoWater = !h->inBoat() && t.isWater() && !objectCoastVisitable;
+	const auto * fly = gameInfo().getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC) && canFly
+		? LIBRARY->spells()->getByName("core:fly") : nullptr;
+	const bool realmFlying = fly && h->learnedRealmMagicLevel(fly->getId()) > 0 && h->hasBonus(
+		Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(fly->getId())).And(Selector::type()(BonusType::FLYING_MOVEMENT)));
+	tmh.realmMagicOverflight = realmFlying && movementMode == EMovementMode::STANDARD && transit
+		&& (layer == EPathfindingLayer::AIR || layer == EPathfindingLayer::LAND);
+	if(realmFlying && movementMode == EMovementMode::STANDARD && !tmh.realmMagicOverflight
+		&& (h->realmMagicFlightOrigin || layer == EPathfindingLayer::AIR)
+		&& !getFlightAccess(*h).canLand(hmpos))
+		return complainRet("Cannot land here using Fly!");
 
 	if (guardian && getVisitingHero(guardian) != nullptr)
 		return complainRet("You cannot move your hero there. Simultaneous turns are active and another player is interacting with this wandering monster!");
@@ -998,7 +1064,7 @@ bool CGameHandler::moveHero(ObjectInstanceID hid, int3 dst, EMovementMode moveme
 
 	if (movementMode != EMovementMode::STANDARD)
 	{
-		if (blockingVisit()) // e.g. hero on the other side of teleporter
+		if (!garrisonDestination && blockingVisit()) // e.g. hero on the other side of teleporter
 			return true;
 
 		EGuardLook guardsCheck = (gameInfo().getSettings().getBoolean(EGameSettings::SPELLS_DIMENSION_DOOR_TRIGGERS_GUARDS) && movementMode == EMovementMode::DIMENSION_DOOR)
@@ -1006,6 +1072,16 @@ bool CGameHandler::moveHero(ObjectInstanceID hid, int3 dst, EMovementMode moveme
 			: IGNORE_GUARDS;
 
 		doMove(TryMoveHero::TELEPORTATION, guardsCheck, DONT_VISIT_DEST, LEAVING_TILE);
+
+		if(garrisonDestination)
+		{
+			SetHeroesInTown heroes;
+			heroes.tid = garrisonDestination->id;
+			heroes.visiting = garrisonDestination->getVisitingHero()->id;
+			heroes.garrison = hid;
+			sendAndApply(heroes);
+			return true;
+		}
 
 		// visit town for town portal / castle gates
 		// do not visit any other objects, e.g. monoliths to avoid double-teleporting
@@ -1042,7 +1118,7 @@ bool CGameHandler::moveHero(ObjectInstanceID hid, int3 dst, EMovementMode moveme
 		if(h->getBoat() && !h->getBoat()->onboardAssaultAllowed)
 			lookForGuards = IGNORE_GUARDS;
 
-		turnTimerHandler->setEndTurnAllowed(h->getOwner(), !movingOntoWater && !movingOntoObstacle);
+		turnTimerHandler->setEndTurnAllowed(h->getOwner(), !movingOntoWater && !movingOntoObstacle && !tmh.realmMagicOverflight);
 		doMove(TryMoveHero::SUCCESS, lookForGuards, visitDest, LEAVING_TILE);
 		statistics->getPlayerAccumulator(asker).movementPointsUsed += tmh.movePoints;
 		return true;
@@ -1370,7 +1446,7 @@ void CGameHandler::visitCastleObjects(const CGTownInstance * t, const std::vecto
 {
 	std::vector<BuildingID> buildingsToVisit;
 	for (auto const & hero : visitors)
-		giveSpells (t, hero);
+		giveSpells(t, hero, true);
 
 	for (const auto & building : t->rewardableBuildings)
 	{
@@ -2608,6 +2684,50 @@ bool CGameHandler::razeStructure (ObjectInstanceID tid, BuildingID bid)
 	return true;
 }
 
+bool CGameHandler::researchRealmMagic(PlayerColor player, SpellID spell, int level)
+{
+	if(!gameInfo().isAllowed(spell))
+		return false;
+
+	const auto * state = gameInfo().tryGetPlayerState(player);
+	if(!state || state->status != EPlayerStatus::INGAME)
+		return false;
+
+	const auto catalog = RealmMagic::versions(gameInfo().getSettings(), spell.toSpell()->getJsonKey());
+	const auto target = std::find_if(catalog.begin(), catalog.end(), [level](const auto & version) { return version.level == level; });
+	if(target == catalog.end())
+		return false;
+
+	const RealmMagic::Version * previous = nullptr;
+	if(const auto bought = state->realmMagicResearch.find(spell); bought != state->realmMagicResearch.end())
+	{
+		const auto found = std::find_if(catalog.begin(), catalog.end(), [&](const auto & version) { return version.level == bought->second; });
+		if(found == catalog.end())
+			return false;
+		previous = &*found;
+	}
+
+	const auto balances = RealmMagic::researchBalances(state->arcaneKnowledge, state->highArcana, *target, previous);
+	if(!balances)
+		return false;
+
+	SetRealmMagicResearch pack;
+	pack.player = player;
+	pack.spell = spell;
+	pack.level = level;
+	pack.arcaneKnowledge = balances->arcaneKnowledge;
+	pack.highArcana = balances->highArcana;
+	sendAndApply(pack);
+	for(const auto * town : gameInfo().getPlayerState(player)->getTowns())
+	{
+		if(town->getVisitingHero())
+			giveSpells(town, town->getVisitingHero(), true);
+		if(town->getGarrisonHero())
+			giveSpells(town, town->getGarrisonHero(), true);
+	}
+	return true;
+}
+
 bool CGameHandler::spellResearch(ObjectInstanceID tid, SpellID spellAtSlot, bool accepted)
 {
 	const CGTownInstance * t = gameState().getTown(tid);
@@ -3342,7 +3462,7 @@ bool CGameHandler::buyArtifact(ObjectInstanceID hid, ArtifactID aid)
 		giveResource(hero->getOwner(),EGameResID::GOLD,-GameConstants::SPELLBOOK_GOLD_COST);
 		giveHeroNewArtifact(hero, ArtifactID::SPELLBOOK, ArtifactPosition::SPELLBOOK);
 		assert(hero->getArt(ArtifactPosition::SPELLBOOK));
-		giveSpells(town,hero);
+		giveSpells(town, hero, true);
 		return true;
 	}
 	else

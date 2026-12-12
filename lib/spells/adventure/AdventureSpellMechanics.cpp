@@ -17,6 +17,7 @@
 #include "ReinforcementsEffect.h"
 #include "SummonBoatEffect.h"
 #include "TownPortalEffect.h"
+#include "ManaAlchemyEffect.h"
 #include "ViewWorldEffect.h"
 
 #include "../ISpellMechanics.h"
@@ -24,6 +25,7 @@
 #include "../CSpell.h"
 
 #include "../../GameLibrary.h"
+#include "../../IGameSettings.h"
 #include "../../json/JsonBonus.h"
 #include "../../mapObjects/CGHeroInstance.h"
 #include "../../modding/LibraryLoadContext.h"
@@ -48,6 +50,8 @@ std::unique_ptr<IAdventureSpellEffect> AdventureSpellMechanics::createAdventureE
 		return std::make_unique<ReinforcementsEffect>(s, node);
 	if(typeID == "viewWorld")
 		return std::make_unique<ViewWorldEffect>(context, s, node);
+	if(typeID == "manaAlchemy")
+		return std::make_unique<ManaAlchemyEffect>(s);
 
 	return std::make_unique<AdventureSpellEffect>();
 }
@@ -88,6 +92,13 @@ AdventureSpellMechanics::~AdventureSpellMechanics() = default;
 
 const AdventureSpellMechanics::LevelOptions & AdventureSpellMechanics::getLevel(const spells::Caster * caster) const
 {
+	if(const auto * hero = caster->getHeroCaster(); hero && hero->castableRealmMagicLevel(owner) > 0)
+	{
+		const auto key = owner->getJsonKey();
+		if(key == "core:visions" || key == "core:disguise")
+			return levelOptions.back();
+		return levelOptions.front();
+	}
 	int schoolLevel = caster->getSpellSchoolLevel(owner);
 	return levelOptions.at(schoolLevel);
 }
@@ -109,6 +120,12 @@ bool AdventureSpellMechanics::givesBonus(const spells::Caster * caster, BonusTyp
 int AdventureSpellMechanics::getCastsLimit(const spells::Caster * caster, const int3 & mapSize) const
 {
 	const auto & level = getLevel(caster);
+	if(const auto * hero = caster->getHeroCaster(); hero && hero->castableRealmMagicLevel(owner) > 0)
+	{
+		const auto key = owner->getJsonKey();
+		if(key == "core:townPortal" || key == "core:dimensionDoor" || key == "core:waterWalk")
+			return 1;
+	}
 	bool mapSizeIsAtLeastXL = mapSize.x * mapSize.y * mapSize.z >= GameConstants::TOURNAMENT_RULES_DD_MAP_TILES_THRESHOLD;
 	bool useAlternativeLimit = mapSizeIsAtLeastXL && level.castsPerDayXL != 0;
 	return useAlternativeLimit ? level.castsPerDayXL : level.castsPerDay;
@@ -137,8 +154,7 @@ bool AdventureSpellMechanics::canBeCast(spells::Problem & problem, const IGameIn
 		if(heroCaster->isGarrisoned())
 			return false;
 
-		const auto level = heroCaster->getSpellSchoolLevel(owner);
-		const auto cost = owner->getCost(level);
+		const auto cost = heroCaster->getSpellCost(owner);
 
 		if(!heroCaster->canCastThisSpell(owner))
 			return false;
@@ -158,9 +174,18 @@ bool AdventureSpellMechanics::canBeCast(spells::Problem & problem, const IGameIn
 
 		if(castsLimit > 0 && castsLimit <= castsAlreadyPerformedThisTurn ) //limit casts per turn
 		{
-			MetaString message = MetaString::createFromTextID("core.genrltxt.338");
+			MetaString message = MetaString::createFromTextID(heroCaster->castableRealmMagicLevel(owner) > 0
+				? "vcmi.realmMagic.dailyLimit" : "core.genrltxt.338");
 			message.replaceTextID(caster->getCasterNameTextID());
+			if(heroCaster->castableRealmMagicLevel(owner) > 0)
+				message.replaceName(owner->id);
 			problem.add(std::move(message));
+			return false;
+		}
+		if(heroCaster->castableRealmMagicLevel(owner) > 0 && owner->getJsonKey() == "core:townPortal"
+			&& heroCaster->movementPointsRemaining() < 300)
+		{
+			problem.add(MetaString::createFromTextID("core.genrltxt.125"));
 			return false;
 		}
 	}
@@ -189,7 +214,7 @@ bool AdventureSpellMechanics::adventureCast(SpellCastEnvironment * env, const Ad
 			details += boost::str(boost::format(", knows spell: %d, garrisoned: %d, mana: %d of %d, casts today: %d of %d, movement points: %d")
 				% hero->canCastThisSpell(owner)
 				% hero->isGarrisoned()
-				% hero->mana % owner->getCost(hero->getSpellSchoolLevel(owner))
+				% hero->mana % hero->getSpellCost(owner)
 				% getCastsAlreadyPerformed(hero) % getCastsLimit(hero, env->getCb()->getMapSize())
 				% hero->movementPointsRemaining());
 		}
@@ -213,6 +238,22 @@ void AdventureSpellMechanics::giveBonuses(SpellCastEnvironment * env, const Adve
 		GiveBonus gb;
 		gb.id = ObjectInstanceID(parameters.caster->getCasterUnitId());
 		gb.bonus = *b;
+		if(const auto * hero = parameters.caster->getHeroCaster(); hero && hero->castableRealmMagicLevel(owner) > 0)
+		{
+			const int power = hero->getEffectPower(owner);
+			if(b->type == BonusType::FLYING_MOVEMENT && owner->getJsonKey() == "core:fly")
+				gb.bonus.val = static_cast<int>(env->getCb()->getSettings().getInteger(EGameSettings::HEROES_MOVEMENT_COST_BASE) * std::max(0, 50 - power) / 100);
+			if(b->type == BonusType::WATER_WALKING && owner->getJsonKey() == "core:waterWalk")
+				gb.bonus.val = std::max(0, 20 - power);
+			if(b->type == BonusType::VISIONS && owner->getJsonKey() == "core:visions")
+				gb.bonus.val = std::min(20, 5 + power);
+			if(b->type == BonusType::DISGUISED && owner->getJsonKey() == "core:disguise")
+			{
+				// The owner's next turn can start after the global day changes.
+				gb.bonus.duration = BonusDuration::N_DAYS;
+				gb.bonus.turnsRemain = 2;
+			}
+		}
 		env->apply(gb);
 	}
 
@@ -224,8 +265,8 @@ void AdventureSpellMechanics::giveBonuses(SpellCastEnvironment * env, const Adve
 
 void AdventureSpellMechanics::performCast(SpellCastEnvironment * env, const AdventureSpellCastParameters & parameters) const
 {
-	const auto level = parameters.caster->getSpellSchoolLevel(owner);
-	const auto cost = owner->getCost(level);
+	const auto * hero = parameters.caster->getHeroCaster();
+	const auto cost = hero ? hero->getSpellCost(owner) : owner->getCost(parameters.caster->getSpellSchoolLevel(owner));
 
 	AdvmapSpellCast asc;
 	asc.casterID = ObjectInstanceID(parameters.caster->getCasterUnitId());

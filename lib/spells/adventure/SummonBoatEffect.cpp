@@ -13,6 +13,7 @@
 #include "SummonBoatEffect.h"
 
 #include "../CSpell.h"
+#include "../RealmMagic.h"
 
 #include "../../mapObjects/CGHeroInstance.h"
 #include "../../mapObjects/MiscObjects.h"
@@ -45,6 +46,14 @@ int SummonBoatEffect::getSuccessChance(const spells::Caster * caster) const
 	return owner->getLevelPower(schoolLevel);
 }
 
+bool SummonBoatEffect::isRealmBoatCandidate(const CGHeroInstance & hero, const int3 & origin, const CGBoat & boat) const
+{
+	return !boat.getBoardedHero() && boat.layer == EPathfindingLayer::SAIL
+		&& (!boat.tempOwner.isValidPlayer() || boat.tempOwner == hero.getOwner())
+		&& origin.z == boat.visitablePos().z
+		&& RealmMagic::withinRadius(origin, boat.visitablePos(), std::min<int64_t>(50, 4LL * hero.getEffectPower(owner)));
+}
+
 bool SummonBoatEffect::canBeCastImpl(spells::Problem & problem, const IGameInfoCallback * cb, const spells::Caster * caster) const
 {
 	if(!caster->getHeroCaster())
@@ -73,8 +82,9 @@ bool SummonBoatEffect::canBeCastImpl(spells::Problem & problem, const IGameInfoC
 
 ESpellCastResult SummonBoatEffect::applyAdventureEffects(SpellCastEnvironment * env, const AdventureSpellCastParameters & parameters) const
 {
-	//check if spell works at all
-	if(env->getRNG()->nextInt(0, 99) >= getSuccessChance(parameters.caster)) //power is % chance of success
+	const auto * hero = parameters.caster->getHeroCaster();
+	const bool realm = hero && hero->castableRealmMagicLevel(owner) > 0 && owner->getJsonKey() == "core:summonBoat";
+	if(!realm && env->getRNG()->nextInt(0, 99) >= getSuccessChance(parameters.caster)) //power is % chance of success
 	{
 		InfoWindow iw;
 		iw.player = parameters.caster->getCasterOwner();
@@ -87,7 +97,7 @@ ESpellCastResult SummonBoatEffect::applyAdventureEffects(SpellCastEnvironment * 
 	//try to find unoccupied boat to summon
 	const CGBoat * nearest = nullptr;
 
-	if (useExistingBoat)
+	if (useExistingBoat || realm)
 	{
 		// H3: only boats that are owned by caster or not owned by anyone can be summoned
 		// the boat last used by the caster is preferred, then the nearest one in Manhattan metric (levels are ignored), the last one wins ties
@@ -96,6 +106,8 @@ ESpellCastResult SummonBoatEffect::applyAdventureEffects(SpellCastEnvironment * 
 
 		auto isCandidate = [&](const CGBoat * b)
 		{
+			if(realm)
+				return isRealmBoatCandidate(*caster, heroPos, *b);
 			if(b->getBoardedHero() || b->layer != EPathfindingLayer::SAIL)
 				return false;
 			return !b->tempOwner.isValidPlayer() || b->tempOwner == parameters.caster->getCasterOwner();
@@ -104,6 +116,8 @@ ESpellCastResult SummonBoatEffect::applyAdventureEffects(SpellCastEnvironment * 
 		auto rank = [&](const CGBoat * b)
 		{
 			const int3 boatPos = b->visitablePos();
+			if(realm)
+				return std::make_pair(false, static_cast<int>(boatPos.dist2dSQ(heroPos)));
 			const int dist = std::abs(boatPos.x - heroPos.x) + std::abs(boatPos.y - heroPos.y);
 			return std::make_pair(b->getLastHeroID() != caster->id, dist);
 		};
@@ -131,13 +145,13 @@ ESpellCastResult SummonBoatEffect::applyAdventureEffects(SpellCastEnvironment * 
 		cop.initiator = parameters.caster->getCasterOwner();
 		env->apply(cop);
 	}
-	else if(!canCreateNewBoat()) //none or basic level -> cannot create boat :(
+	else if(realm || !canCreateNewBoat())
 	{
 		InfoWindow iw;
 		iw.player = parameters.caster->getCasterOwner();
 		iw.text.appendTextID("core.genrltxt.335"); //There are no boats to summon.
 		env->apply(iw);
-		return ESpellCastResult::ERROR;
+		return realm ? ESpellCastResult::CANCEL : ESpellCastResult::ERROR;
 	}
 	else //create boat
 	{

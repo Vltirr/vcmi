@@ -18,6 +18,7 @@
 #include "AdventureState.h"
 
 #include "../GameEngine.h"
+#include "../RealmMagicAppearance.h"
 #include "../GameInstance.h"
 #include "../gui/Shortcut.h"
 #include "../mapView/MapView.h"
@@ -32,6 +33,7 @@
 #include "../PlayerLocalState.h"
 
 #include "../../lib/GameLibrary.h"
+#include "../../lib/IGameSettings.h"
 #include "../../lib/callback/CCallback.h"
 #include "../../lib/constants/StringConstants.h"
 #include "../../lib/mapping/CMapHeader.h"
@@ -64,7 +66,50 @@ AdventureMapWidget::AdventureMapWidget( std::shared_ptr<AdventureMapShortcuts> s
 	for (const auto & entry : shortcuts->getShortcuts())
 		addShortcut(entry.shortcut, entry.callback);
 
-	const JsonNode config(JsonPath::builtin(pos.w < pos.h && settings["video"]["allowPortrait"].Bool() ? "config/widgets/adventureMapPortrait.json" : "config/widgets/adventureMap.json"));
+	JsonNode config(JsonPath::builtin(pos.w < pos.h && settings["video"]["allowPortrait"].Bool() ? "config/widgets/adventureMapPortrait.json" : "config/widgets/adventureMap.json"));
+	if(GAME->interface() && GAME->interface()->cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+	{
+		const RealmMagicAppearance appearance;
+		JsonNode realmButton;
+		if(!appearance.board.isNull())
+			for(auto & container : config["items"].Vector())
+				if(container["name"].String() == "buttonsContainer")
+				{
+					JsonNode observatory;
+					for(auto & button : container["items"].Vector())
+						if(button["name"].String() == "buttonNextHero" && button["area"]["width"].Float() == 64)
+						{
+							observatory = button;
+							observatory["name"].String() = "buttonRealmMagic";
+							observatory["image"].String() = appearance.icon("adventure", "realmMagic/book-toolbar/A/toolbar");
+							const auto animation = observatory["image"].String();
+							observatory["generateFromBaseImage"].String() = animation.substr(0, animation.find_last_of('/')) + "/toolbar-overlay.png";
+							observatory["generateSmall"].Bool() = false;
+							observatory["area"]["top"].Float() = container["area"]["top"].Float() + 160;
+							observatory["area"]["right"] = container["area"]["right"];
+							observatory["area"].Struct().erase("left");
+							observatory["help"].String() = "vcmi.realmMagic.title";
+							observatory["hotkey"].String() = "adventureRealmMagic";
+						}
+					if(!observatory.isNull() && pos.h >= 700)
+					{
+						container["area"]["height"].Float() += 32;
+						for(auto & button : container["items"].Vector())
+							if(button["name"].String() == "buttonEndTurn")
+								button["area"]["top"].Float() += 32;
+					}
+					if(!observatory.isNull()) realmButton = observatory;
+				}
+		if(!realmButton.isNull() && pos.h >= 700)
+		{
+			for(auto & container : config["items"].Vector())
+				if(container["name"].String() == "listContainerLarge")
+					for(auto & item : container["items"].Vector())
+						if(item["name"].String() == "backgroundBelowButtons")
+							item["area"]["top"].Float() += 32;
+			config["items"].Vector().push_back(realmButton);
+		}
+	}
 
 	for(const auto & entry : config["options"]["imagesPlayerColored"].Vector())
 		playerColoredImages.push_back(ImagePath::fromJson(entry));
@@ -170,7 +215,10 @@ std::shared_ptr<CIntObject> AdventureMapWidget::buildMapButton(const JsonNode & 
 	{
 		bool small = input["generateSmall"].Bool();
 		auto assetGenerator = ENGINE->renderHandler().getAssetGenerator();
-		auto layout = assetGenerator->createAdventureMapButton(ImagePath::fromJson(input["generateFromBaseImage"]), small);
+		const bool enlargeObservatory = input["name"].String() == "buttonRealmMagic"
+			&& input["image"].String() != "realmMagic/book-toolbar/C/toolbar";
+		const int growth = enlargeObservatory ? 4 : 0;
+		auto layout = assetGenerator->createAdventureMapButton(ImagePath::fromJson(input["generateFromBaseImage"]), small, growth);
 		assetGenerator->addAnimationFile(AnimationPath::builtin("SPRITES/" + input["image"].String()), layout);
 		ENGINE->renderHandler().updateGeneratedAssets();
 	}
@@ -513,6 +561,8 @@ void AdventureMapWidget::updateActiveState()
 {
 	updateMapLayerButtonIcon();
 	updateActiveStateChildren(this);
+	if(auto observatory = widget<CButton>("buttonRealmMagic"))
+		observatory->setEnabled(!shortcuts->optionInWorldView());
 
 	for (auto entry: shortcuts->getShortcuts())
 		setShortcutBlocked(entry.shortcut, !entry.isEnabled);

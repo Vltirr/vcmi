@@ -40,6 +40,7 @@ public:
 	virtual void visitEntitiesChanged(EntitiesChanged & pack) {}
 	virtual void visitSetRewardableConfiguration(SetRewardableConfiguration & pack) {}
 	virtual void visitSetResources(SetResources & pack) {}
+	virtual void visitSetRealmMagicResearch(SetRealmMagicResearch & pack) {}
 	virtual void visitSetPrimarySkill(SetPrimarySkill & pack) {}
 	virtual void visitSetHeroExperience(SetHeroExperience & pack) {}
 	virtual void visitGiveStackExperience(GiveStackExperience & pack) {}
@@ -133,6 +134,7 @@ public:
 	virtual void visitEndTurn(EndTurn & pack) {}
 	virtual void visitDismissHero(DismissHero & pack) {}
 	virtual void visitMoveHero(MoveHero & pack) {}
+	virtual void visitPrepareRealmMagicFlight(PrepareRealmMagicFlight & pack) {}
 	virtual void visitCastleTeleportHero(CastleTeleportHero & pack) {}
 	virtual void visitArrangeStacks(ArrangeStacks & pack) {}
 	virtual void visitBulkMoveArmy(BulkMoveArmy & pack) {}
@@ -144,6 +146,7 @@ public:
 	virtual void visitVisitTownBuilding(VisitTownBuilding & pack) {}
 	virtual void visitRazeStructure(RazeStructure & pack) {}
 	virtual void visitSpellResearch(SpellResearch & pack) {}
+	virtual void visitResearchRealmMagic(ResearchRealmMagic & pack) {}
 	virtual void visitRecruitCreatures(RecruitCreatures & pack) {}
 	virtual void visitUpgradeCreature(UpgradeCreature & pack) {}
 	virtual void visitGarrisonHeroSwap(GarrisonHeroSwap & pack) {}

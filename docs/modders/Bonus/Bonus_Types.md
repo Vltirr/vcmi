@@ -1493,3 +1493,15 @@ Enforce the "week of" to a special creature. If this bonus is existing multiple 
 ### GRANTS_SPELLBOOK
 
 When this bonus is present on a worn artifact, the artifact grants a Spell Book to its hero if the hero does not already have one. Has no effect while the artifact is in the backpack.
+
+### TOWN_HALL_INCOME_PERCENT
+
+Increases gold production of the current village hall, town hall, city hall or capitol of a town.
+
+- `val`: additional percentage of the current hall gold production, rounded down at each collection.
+- Other resource production, the Grail and other gold sources are excluded. Player income modifiers apply after the increase.
+- Spell-sourced instances are removed when town ownership changes. Other sources retain their normal duration.
+
+```json
+{ "type": "TOWN_HALL_INCOME_PERCENT", "val": 15, "duration": "N_DAYS", "turns": 3 }
+```

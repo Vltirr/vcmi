@@ -66,6 +66,7 @@
 #include "../rmg/CMapGenerator.h"
 #include "../serializer/CMemorySerializer.h"
 #include "../spells/CSpell.h"
+#include "../spells/RealmMagic.h"
 #include "UpgradeInfo.h"
 #include "mapObjects/CGPandoraBox.h"
 
@@ -639,6 +640,14 @@ void CGameState::initPlayerStates()
 		p.color=elem.first;
 		p.human = elem.second.isControlledByHuman();
 		p.team = map->players[elem.first.getNum()].team;
+		for(const auto & [spell, level] : map->players[elem.first.getNum()].realmMagicResearch)
+		{
+			const auto versions = RealmMagic::versions(getSettings(), spell.toSpell()->getJsonKey());
+			if(std::ranges::any_of(versions, [level](const auto & version) { return version.level == level; }))
+				p.realmMagicResearch[spell] = level;
+			else
+				logGlobal->warn("Map player %d realmMagicResearch: invalid or disabled version %d of %s", elem.first.getNum(), level, spell.toSpell()->getJsonKey());
+		}
 		logGlobal->debug("Player %d is controlled by %s, team %d", elem.first.getNum(), p.human ? "human" : "AI", p.team.getNum());
 		teams[p.team].id = p.team;//init team
 		teams[p.team].players.insert(elem.first);//add player to team
@@ -992,6 +1001,9 @@ void CGameState::initTowns(vstd::RNG & randomGenerator)
 		vstd::erase_if(vti->possibleSpells, [&](const SpellID & spellID)
 		{
 			const auto * spell = spellID.toSpell();
+
+			if(RealmMagic::isResearchSpell(getSettings(), spell->getJsonKey()))
+				return true;
 
 			if (spell->getProbability(vti->getFactionID()) == 0)
 				return true;

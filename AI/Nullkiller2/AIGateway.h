@@ -92,6 +92,13 @@ public:
 	/// result of the last adventure spell cast request, set before a waiting caller is released
 	std::atomic<bool> lastAdventureCastSucceeded = true;
 
+private:
+	std::mutex realmReconMutex;
+	std::set<int3> realmReconTargets;
+	void castRealmSupportSpells(const std::vector<SpellID> & spells, const std::vector<const CGHeroInstance *> & heroes);
+
+public:
+	int realmReconTargetsNear(const int3 & tile, int radius);
 	std::unique_ptr<Nullkiller> nullkiller;
 
 	AIGateway();

@@ -1,0 +1,1159 @@
+{
+  "version": 1,
+  "layouts": {
+    "800x600": {
+      "realmTitle": {
+        "kind": "image",
+        "x": 92,
+        "y": 106,
+        "w": 88,
+        "h": 16,
+        "asset": "title-relief-800.png",
+        "visible": true,
+        "mode": "image",
+        "font": "small",
+        "color": "#e5d77b",
+        "align": "left",
+        "text": "Realm Magic",
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "knowledgePlate": {
+        "kind": "image",
+        "x": 247,
+        "y": 438,
+        "w": 192,
+        "h": 26,
+        "asset": "resource-compact-spaced.png",
+        "visible": true
+      },
+      "knowledgeIcon": {
+        "kind": "image",
+        "x": 251,
+        "y": 439,
+        "w": 24,
+        "h": 24,
+        "asset": "A/knowledge-24.png",
+        "visible": true
+      },
+      "knowledgeLabel": {
+        "kind": "text",
+        "x": 281,
+        "y": 443,
+        "w": 114,
+        "h": 16,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 3,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "knowledgeValue": {
+        "kind": "text",
+        "x": 397,
+        "y": 443,
+        "w": 34,
+        "h": 16,
+        "font": "serif-12",
+        "align": "center",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 3,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "arcanaPlate": {
+        "kind": "image",
+        "x": 446,
+        "y": 439,
+        "w": 192,
+        "h": 26,
+        "asset": "resource-compact-spaced.png",
+        "visible": true
+      },
+      "arcanaIcon": {
+        "kind": "image",
+        "x": 450,
+        "y": 440,
+        "w": 24,
+        "h": 24,
+        "asset": "A/high-arcana-24.png",
+        "visible": true
+      },
+      "arcanaLabel": {
+        "kind": "text",
+        "x": 480,
+        "y": 444,
+        "w": 114,
+        "h": 16,
+        "font": "serifBold-12",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 3,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "arcanaValue": {
+        "kind": "text",
+        "x": 596,
+        "y": 444,
+        "w": 34,
+        "h": 16,
+        "font": "serifBold-12",
+        "align": "center",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 3,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "active": {
+        "kind": "button",
+        "x": 652,
+        "y": 436,
+        "w": 32,
+        "h": 32,
+        "asset": "A/button-small-0.png",
+        "visible": true
+      },
+      "search": {
+        "kind": "button",
+        "x": 689,
+        "y": 436,
+        "w": 32,
+        "h": 32,
+        "asset": "A/button-small-0.png",
+        "visible": true
+      },
+      "close": {
+        "kind": "button",
+        "x": 725,
+        "y": 436,
+        "w": 32,
+        "h": 32,
+        "asset": "A/button-small-0.png",
+        "visible": true
+      },
+      "spellTitle": {
+        "kind": "text",
+        "x": 41,
+        "y": 441,
+        "w": 196,
+        "h": 21,
+        "font": "big",
+        "align": "left",
+        "color": "#e5d77b",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "effectLabel": {
+        "kind": "text",
+        "x": 64,
+        "y": 502,
+        "w": 389,
+        "h": 16,
+        "font": "small",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": false,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "description": {
+        "kind": "text",
+        "x": 41,
+        "y": 468,
+        "w": 398,
+        "h": 48,
+        "font": "small",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "manaLabel": {
+        "kind": "text",
+        "x": 41,
+        "y": 520,
+        "w": 48,
+        "h": 11,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "manaValue": {
+        "kind": "text",
+        "x": 95,
+        "y": 520,
+        "w": 51,
+        "h": 15,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "heroLevelLabel": {
+        "kind": "text",
+        "x": 446,
+        "y": 477,
+        "w": 134,
+        "h": 12,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "heroLevelValue": {
+        "kind": "text",
+        "x": 593,
+        "y": 477,
+        "w": 161,
+        "h": 18,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "priceLabel": {
+        "kind": "text",
+        "x": 446,
+        "y": 501,
+        "w": 134,
+        "h": 12,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "priceValue": {
+        "kind": "text",
+        "x": 593,
+        "y": 501,
+        "w": 161,
+        "h": 18,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "refundLabel": {
+        "kind": "text",
+        "x": 446,
+        "y": 524,
+        "w": 134,
+        "h": 12,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "refundValue": {
+        "kind": "text",
+        "x": 593,
+        "y": 524,
+        "w": 161,
+        "h": 17,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "refundOrigin": {
+        "kind": "text",
+        "x": 446,
+        "y": 541,
+        "w": 308,
+        "h": 12,
+        "font": "sans-10",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "research": {
+        "kind": "button",
+        "x": 652,
+        "y": 559,
+        "w": 102,
+        "h": 30,
+        "asset": "A/button-action-0.png",
+        "font": "serif-15",
+        "align": "center",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 5,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "extra_e263578b-35c1-4574-acb2-92723b64ce35": {
+        "kind": "text",
+        "x": 41,
+        "y": 537,
+        "w": 48,
+        "h": 11,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "Rango",
+        "binding": null,
+        "name": "Etiqueta Rango",
+        "order": 4
+      },
+      "extra_33359fa6-af11-4cbd-9e67-a7e12e097d2d": {
+        "kind": "text",
+        "x": 174,
+        "y": 520,
+        "w": 87,
+        "h": 11,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "Rango Máximo",
+        "binding": null,
+        "name": "Etiqueta Rango Máximo",
+        "order": 5
+      },
+      "extra_2451951b-9ce4-4056-b443-0fc4caccecc1": {
+        "kind": "text",
+        "x": 174,
+        "y": 537,
+        "w": 87,
+        "h": 11,
+        "font": "sans-11",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "Límite Uso",
+        "binding": null,
+        "name": "Etiqueta Límite Uso",
+        "order": 6
+      },
+      "extra_b281f1d6-6036-44f1-8765-8d2f88893ab4": {
+        "kind": "text",
+        "x": 95,
+        "y": 537,
+        "w": 51,
+        "h": 15,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom",
+        "text": "10 + PH",
+        "binding": null,
+        "name": "Valor Rango",
+        "order": 7
+      },
+      "extra_cb28859d-c0d0-48bb-989d-247311ddb41e": {
+        "kind": "text",
+        "x": 268,
+        "y": 520,
+        "w": 51,
+        "h": 15,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom",
+        "text": "30",
+        "binding": null,
+        "name": "Valor Rango Máximo",
+        "order": 8
+      },
+      "extra_c87d66ca-fe38-4f65-bb2d-2634240e9954": {
+        "kind": "text",
+        "x": 268,
+        "y": 537,
+        "w": 51,
+        "h": 15,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom",
+        "text": "1/día",
+        "binding": null,
+        "name": "Valor Límite Uso",
+        "order": 9
+      },
+      "extra_9e5d6090-0390-4f53-a15e-18515e4f9848": {
+        "kind": "image",
+        "x": 635,
+        "y": 519,
+        "w": 17,
+        "h": 17,
+        "asset": "A/knowledge-24.png",
+        "visible": true,
+        "name": "Icono Arcane Knowledge (copia)",
+        "order": 10
+      },
+      "extra_c3316f90-3b32-47b6-ba80-69e7e1d3772d": {
+        "kind": "image",
+        "x": 630,
+        "y": 495,
+        "w": 17,
+        "h": 17,
+        "asset": "A/high-arcana-24.png",
+        "visible": true,
+        "name": "Icono High Arcana (copia)",
+        "order": 11
+      }
+    },
+    "1280x720": {
+      "realmTitle": {
+        "kind": "image",
+        "x": 101,
+        "y": 115,
+        "w": 139,
+        "h": 26,
+        "asset": "title-relief-mid.png",
+        "visible": true,
+        "mode": "image",
+        "font": "small",
+        "color": "#e5d77b",
+        "align": "left",
+        "text": "Realm Magic",
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "knowledgePlate": {
+        "kind": "image",
+        "x": 321,
+        "y": 566,
+        "w": 340,
+        "h": 32,
+        "asset": "resource-wide.png",
+        "visible": true
+      },
+      "knowledgeIcon": {
+        "kind": "image",
+        "x": 326,
+        "y": 567,
+        "w": 28,
+        "h": 29,
+        "asset": "A/knowledge-24.png",
+        "visible": true
+      },
+      "knowledgeLabel": {
+        "kind": "text",
+        "x": 354,
+        "y": 572,
+        "w": 258,
+        "h": 19,
+        "font": "sans-16",
+        "align": "center",
+        "color": "#ffffff",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "knowledgeValue": {
+        "kind": "text",
+        "x": 612,
+        "y": 572,
+        "w": 40,
+        "h": 19,
+        "font": "sans-16",
+        "align": "center",
+        "color": "#ffffff",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "arcanaPlate": {
+        "kind": "image",
+        "x": 684,
+        "y": 565,
+        "w": 340,
+        "h": 32,
+        "asset": "resource-wide.png",
+        "visible": true
+      },
+      "arcanaIcon": {
+        "kind": "image",
+        "x": 689,
+        "y": 566,
+        "w": 28,
+        "h": 30,
+        "asset": "A/high-arcana-24.png",
+        "visible": true
+      },
+      "arcanaLabel": {
+        "kind": "text",
+        "x": 717,
+        "y": 571,
+        "w": 258,
+        "h": 19,
+        "font": "serifBold-16",
+        "align": "center",
+        "color": "#ffffff",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "arcanaValue": {
+        "kind": "text",
+        "x": 976,
+        "y": 571,
+        "w": 40,
+        "h": 19,
+        "font": "serifBold-16",
+        "align": "center",
+        "color": "#ffffff",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 2,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "active": {
+        "kind": "button",
+        "x": 1074,
+        "y": 561,
+        "w": 40,
+        "h": 40,
+        "asset": "A/button-small-0.png",
+        "visible": true
+      },
+      "search": {
+        "kind": "button",
+        "x": 1127,
+        "y": 561,
+        "w": 40,
+        "h": 40,
+        "asset": "A/button-small-0.png",
+        "visible": true
+      },
+      "close": {
+        "kind": "button",
+        "x": 1180,
+        "y": 561,
+        "w": 40,
+        "h": 40,
+        "asset": "A/button-small-0.png",
+        "visible": true
+      },
+      "spellTitle": {
+        "kind": "text",
+        "x": 56,
+        "y": 596,
+        "w": 228,
+        "h": 30,
+        "font": "serifBold-21",
+        "align": "left",
+        "color": "#e5d77b",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 4,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "effectLabel": {
+        "kind": "text",
+        "x": 64,
+        "y": 632,
+        "w": 602,
+        "h": 16,
+        "font": "small",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": false,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "description": {
+        "kind": "text",
+        "x": 56,
+        "y": 620,
+        "w": 596,
+        "h": 36,
+        "font": "serif-15",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "manaLabel": {
+        "kind": "text",
+        "x": 56,
+        "y": 658,
+        "w": 163,
+        "h": 13,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "manaValue": {
+        "kind": "text",
+        "x": 125,
+        "y": 658,
+        "w": 170,
+        "h": 18,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "heroLevelLabel": {
+        "kind": "text",
+        "x": 723,
+        "y": 611,
+        "w": 163,
+        "h": 13,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "heroLevelValue": {
+        "kind": "text",
+        "x": 900,
+        "y": 611,
+        "w": 170,
+        "h": 18,
+        "font": "serifBold-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "priceLabel": {
+        "kind": "text",
+        "x": 723,
+        "y": 634,
+        "w": 163,
+        "h": 13,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "priceValue": {
+        "kind": "text",
+        "x": 900,
+        "y": 634,
+        "w": 170,
+        "h": 18,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "refundLabel": {
+        "kind": "text",
+        "x": 723,
+        "y": 656,
+        "w": 163,
+        "h": 12,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "refundValue": {
+        "kind": "text",
+        "x": 900,
+        "y": 656,
+        "w": 170,
+        "h": 18,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "refundOrigin": {
+        "kind": "text",
+        "x": 722,
+        "y": 677,
+        "w": 336,
+        "h": 12,
+        "font": "serif-12",
+        "align": "left",
+        "color": "#fff3de",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center"
+      },
+      "research": {
+        "kind": "button",
+        "x": 1074,
+        "y": 642,
+        "w": 146,
+        "h": 32,
+        "asset": "A/button-action-0.png",
+        "font": "big",
+        "align": "center",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "bottom"
+      },
+      "extra_31de2126-145f-4cc7-b3c6-104765a214e5": {
+        "kind": "text",
+        "x": 56,
+        "y": 680,
+        "w": 163,
+        "h": 13,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "Rango",
+        "binding": null,
+        "name": "Etiqueta Rango",
+        "order": 1
+      },
+      "extra_e6b49755-f777-442c-9fd7-e0e25af6e2d6": {
+        "kind": "text",
+        "x": 125,
+        "y": 680,
+        "w": 170,
+        "h": 18,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "10 + PH",
+        "binding": null,
+        "name": "Valor Rango",
+        "order": 2
+      },
+      "extra_5464c1e0-b79a-43aa-aa38-db1dc45dce87": {
+        "kind": "text",
+        "x": 284,
+        "y": 658,
+        "w": 163,
+        "h": 13,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "Rango Máximo",
+        "binding": null,
+        "name": "Rango Máximo",
+        "order": 3
+      },
+      "extra_fcd22800-2516-4380-a914-2c14b81bdcc0": {
+        "kind": "text",
+        "x": 417,
+        "y": 658,
+        "w": 170,
+        "h": 18,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "30",
+        "binding": null,
+        "name": "Valor Rango Máximo",
+        "order": 4
+      },
+      "extra_27bf9dfb-4589-46f3-88a4-8e4d08234948": {
+        "kind": "text",
+        "x": 284,
+        "y": 678,
+        "w": 163,
+        "h": 13,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#eee6aa",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "Límite Uso",
+        "binding": null,
+        "name": "Límite Uso",
+        "order": 5
+      },
+      "extra_e91ec950-7997-4863-85ed-e4dca81758f5": {
+        "kind": "text",
+        "x": 417,
+        "y": 678,
+        "w": 170,
+        "h": 18,
+        "font": "serif-14",
+        "align": "left",
+        "color": "#dfd064",
+        "visible": true,
+        "padding": {
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        },
+        "valign": "center",
+        "text": "1/día",
+        "binding": null,
+        "name": "Valor Rango Máximo (copia)",
+        "order": 6
+      },
+      "extra_e7aa08bc-4464-4d69-9f7a-904e1d2162cf": {
+        "kind": "image",
+        "x": 948,
+        "y": 651,
+        "w": 20,
+        "h": 20,
+        "asset": "A/knowledge-24.png",
+        "visible": true,
+        "name": "Icono Arcane Knowledge (copia)",
+        "order": 7
+      },
+      "extra_e289e5de-a8b8-4b5e-988b-3d11c0f33b46": {
+        "kind": "image",
+        "x": 942,
+        "y": 628,
+        "w": 20,
+        "h": 21,
+        "asset": "A/high-arcana-24.png",
+        "visible": true,
+        "name": "Icono High Arcana (copia)",
+        "order": 8
+      }
+    }
+  },
+  "appearance": "con-cartografia",
+  "groups": {
+    "800x600": [
+      {
+        "id": "357c6ca3-9224-4437-b93b-532557d6d252",
+        "name": "Arcane Knowledge",
+        "members": [
+          "knowledgePlate",
+          "knowledgeIcon",
+          "knowledgeLabel",
+          "knowledgeValue"
+        ]
+      },
+      {
+        "id": "1ca5f926-ce0c-479e-9804-c693742bfd2b",
+        "name": "High Arcana",
+        "members": [
+          "arcanaPlate",
+          "arcanaIcon",
+          "arcanaLabel",
+          "arcanaValue"
+        ]
+      }
+    ],
+    "1280x720": [
+      {
+        "id": "f37763e3-e343-4f1d-a099-ae594226e34f",
+        "name": "Arcane Knowledge",
+        "members": [
+          "knowledgePlate",
+          "knowledgeIcon",
+          "knowledgeLabel",
+          "knowledgeValue"
+        ]
+      },
+      {
+        "id": "e1186ac2-2d08-40b2-bc5e-cf6166ee08db",
+        "name": "High Arcana",
+        "members": [
+          "arcanaPlate",
+          "arcanaIcon",
+          "arcanaLabel",
+          "arcanaValue"
+        ]
+      },
+      {
+        "id": "1567ce27-1b77-4f09-a791-1970249aff6c",
+        "name": "Info",
+        "members": [
+          "heroLevelValue",
+          "priceValue",
+          "refundValue",
+          "refundOrigin",
+          "refundLabel",
+          "priceLabel",
+          "heroLevelLabel"
+        ]
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@
 */
 #include "StdInc.h"
 #include "ExplorationHelper.h"
+#include "../AIGateway.h"
 #include "../../../lib/mapObjects/CGTownInstance.h"
 #include "../Engine/Nullkiller.h"
 #include "../Goals/Invalid.h"
@@ -21,6 +22,7 @@
 #include "../../../lib/ScopeGuard.h"
 #include "../Behaviors/CaptureObjectsBehavior.h"
 #include "DimensionDoorUtils.h"
+#include "../../../lib/spells/RealmMagic.h"
 #include "../Goals/ExploreNeighbourTile.h"
 #include "../../../lib/spells/CSpell.h"
 #include "../../../lib/spells/Problem.h"
@@ -286,10 +288,17 @@ bool ExplorationHelper::considerDimensionDoorExplorationTargets()
 		if(!mechanics.canBeCast(problem, cc, hero))
 			return;
 
-		const int3 source = hero->getSightCenter();
-		forEachTileInMapSquare(cc, source, effect->getRangeX(), effect->getRangeY(), [this, spell, effect](const int3 & tile)
+		const bool realm = hero->castableRealmMagicLevel(spell) > 0;
+		if(realm && hero->inBoat())
+			return;
+		const int3 source = realm ? hero->visitablePos() : hero->getSightCenter();
+		const int radius = realm ? std::min(20, hero->getEffectPower(spell)) : 0;
+		std::optional<RealmMagic::TravelAccessQuery> access;
+		if(realm)
+			access.emplace(*cc, *hero, source);
+		forEachTileInMapSquare(cc, source, realm ? radius : effect->getRangeX(), realm ? radius : effect->getRangeY(), [&](const int3 & tile)
 		{
-			scanDimensionDoorTile(spell, effect, tile);
+			scanDimensionDoorTile(spell, effect, tile, access ? &*access : nullptr);
 		});
 	});
 
@@ -325,6 +334,8 @@ void ExplorationHelper::scanTile(const int3 & tile)
 		++stats.nothingToReveal;
 		return;
 	}
+	const int reconTargets = aiNk->aiGw->realmReconTargetsNear(tile, sightRadius);
+	const int explorationValue = tilesDiscovered + 3 * reconTargets;
 
 	const CGObjectInstance * object = cc->getTopObj(tile);
 	if(object && object->isBlockedVisitable())
@@ -341,7 +352,7 @@ void ExplorationHelper::scanTile(const int3 & tile)
 			continue;
 		}
 
-		const float value = static_cast<float>(tilesDiscovered) * tilesDiscovered / summary.cost;
+		const float value = static_cast<float>(explorationValue) * explorationValue / summary.cost;
 		if(value > bestValue)
 			candidateIndices.push_back(index);
 	}
@@ -401,7 +412,7 @@ void ExplorationHelper::scanTile(const int3 & tile)
 		if(goal->invalid())
 			continue;
 
-		const float ourValue = static_cast<float>(tilesDiscovered) * tilesDiscovered / path->movementCost();
+		const float ourValue = static_cast<float>(explorationValue) * explorationValue / path->movementCost();
 		if(ourValue <= bestValue)
 			continue;
 
@@ -433,13 +444,14 @@ void ExplorationHelper::scanTile(const int3 & tile)
 		++stats.noUsableRoute;
 }
 
-void ExplorationHelper::scanDimensionDoorTile(const CSpell * spell, const DimensionDoorEffect * effect, const int3 & tile)
+void ExplorationHelper::scanDimensionDoorTile(const CSpell * spell, const DimensionDoorEffect * effect, const int3 & tile, RealmMagic::TravelAccessQuery * access)
 {
 	if(tile == ourPos)
 		return;
 
 	spells::detail::ProblemImpl problem;
-	if(!spell->getAdventureMechanics().canBeCastAt(problem, cc, hero, tile))
+	if(access ? !effect->isValidTargetFrom(cc, hero, hero->visitablePos(), tile, access)
+		: !spell->getAdventureMechanics().canBeCastAt(problem, cc, hero, tile))
 		return;
 
 	const bool visible = ts->fogOfWarMap[tile];
@@ -454,7 +466,8 @@ void ExplorationHelper::scanDimensionDoorTile(const CSpell * spell, const Dimens
 		return;
 
 	const int remainingCasts = getRemainingDimensionDoorCasts(spell);
-	const int movementPointsTaken = std::min(hero->movementPointsRemaining(), effect->getMovementPointsTaken());
+	const int movementCost = access ? 300 : effect->getMovementPointsTaken();
+	const int movementPointsTaken = std::min(hero->movementPointsRemaining(), movementCost);
 	const int movementPointsAfterCast = std::max(0, hero->movementPointsRemaining() - movementPointsTaken);
 	candidate.continuationTilesDiscovered = estimateDimensionDoorContinuationValue(tile, effect, movementPointsAfterCast);
 	if(remainingCasts > 1)
@@ -474,7 +487,7 @@ void ExplorationHelper::scanDimensionDoorTile(const CSpell * spell, const Dimens
 	candidate.dimensionDoorTriggersGuards = cc->getSettings().getBoolean(EGameSettings::SPELLS_DIMENSION_DOOR_TRIGGERS_GUARDS);
 	candidate.movementPointsRemaining = hero->movementPointsRemaining();
 	candidate.movementPointsLimit = hero->movementPointsLimit();
-	candidate.movementPointsTaken = effect->getMovementPointsTaken();
+	candidate.movementPointsTaken = movementCost;
 	candidate.currentBestValue = bestValue;
 
 	if(candidate.dimensionDoorTriggersGuards && visible)

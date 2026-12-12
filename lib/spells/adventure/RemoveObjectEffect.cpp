@@ -12,6 +12,7 @@
 #include "RemoveObjectEffect.h"
 
 #include "../CSpell.h"
+#include "../RealmMagic.h"
 
 #include "../../callback/IGameInfoCallback.h"
 #include "../../mapObjects/CGHeroInstance.h"
@@ -44,7 +45,16 @@ std::string RemoveObjectEffect::getCursorForTarget(const IGameInfoCallback * cb,
 
 bool RemoveObjectEffect::canBeCastAtImpl(spells::Problem & problem, const IGameInfoCallback * cb, const spells::Caster * caster, const int3 & pos) const
 {
-	if (!isTargetInRange(cb, caster, pos))
+	const auto * hero = caster->getHeroCaster();
+	const bool realm = hero && hero->castableRealmMagicLevel(owner) > 0 && owner->getJsonKey() == "core:scuttleBoat";
+	if(realm)
+	{
+		const auto origin = hero->visitablePos();
+		const auto radius = std::min<int64_t>(25, 2LL * hero->getEffectPower(owner));
+		if(origin.z != pos.z || !cb->isInTheMap(pos) || !cb->isVisibleFor(pos, caster->getCasterOwner()) || !RealmMagic::withinRadius(origin, pos, radius))
+			return false;
+	}
+	else if (!isTargetInRange(cb, caster, pos))
 		return false;
 
 	const TerrainTile * t = cb->getTileUnchecked(pos);
@@ -53,14 +63,16 @@ bool RemoveObjectEffect::canBeCastAtImpl(spells::Problem & problem, const IGameI
 
 	const CGObjectInstance * topObject = cb->getObj(t->visitableObjects.back());
 
-	return vstd::contains(removedObjects, topObject->ID);
+	return topObject && vstd::contains(removedObjects, topObject->ID);
 }
 
 ESpellCastResult RemoveObjectEffect::applyAdventureEffects(SpellCastEnvironment * env, const AdventureSpellCastParameters & parameters) const
 {
 	const auto schoolLevel = parameters.caster->getSpellSchoolLevel(owner);
 	//check if spell works at all
-	if(env->getRNG()->nextInt(0, 99) >= owner->getLevelPower(schoolLevel)) //power is % chance of success
+	const auto * hero = parameters.caster->getHeroCaster();
+	const bool realm = hero && hero->castableRealmMagicLevel(owner) > 0 && owner->getJsonKey() == "core:scuttleBoat";
+	if(!realm && env->getRNG()->nextInt(0, 99) >= owner->getLevelPower(schoolLevel)) //power is % chance of success
 	{
 		InfoWindow iw;
 		iw.player = parameters.caster->getCasterOwner();

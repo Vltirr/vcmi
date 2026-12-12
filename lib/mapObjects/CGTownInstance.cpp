@@ -230,6 +230,14 @@ TResources CGTownInstance::dailyIncome() const
 
 	if (!getOwner().isValidPlayer())
 		return ret;
+	const auto hall = hallLevel();
+	const auto hallBonus = valOfBonuses(BonusType::TOWN_HALL_INCOME_PERCENT);
+	if(hall >= 0 && hallBonus != 0)
+	{
+		const auto * building = getTown()->buildings.at(BuildingID::HALL_LEVEL(hall)).get();
+		ret[EGameResID::GOLD] += building->produce[EGameResID::GOLD]
+			* static_cast<int64_t>(hallBonus) / 100;
+	}
 
 	const auto & playerSettings = cb->getPlayerSettings(getOwner());
 	ret.applyHandicap(playerSettings->handicap.percentIncome);

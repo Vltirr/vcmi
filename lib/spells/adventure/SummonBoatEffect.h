@@ -12,6 +12,9 @@
 
 #include "AdventureSpellEffect.h"
 
+class CGBoat;
+class CGHeroInstance;
+
 class SummonBoatEffect final : public IAdventureSpellEffect
 {
 	const CSpell * owner;
@@ -23,6 +26,7 @@ public:
 
 	bool canCreateNewBoat() const;
 	int getSuccessChance(const spells::Caster * caster) const;
+	bool isRealmBoatCandidate(const CGHeroInstance & hero, const int3 & origin, const CGBoat & boat) const;
 
 private:
 	bool canBeCastImpl(spells::Problem & problem, const IGameInfoCallback * cb, const spells::Caster * caster) const final;

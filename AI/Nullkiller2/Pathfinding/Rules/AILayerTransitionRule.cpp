@@ -185,7 +185,8 @@ namespace AIPathfinding
 				if(!effect || !hero->canCastThisSpell(spell.get()))
 					continue;
 
-				if(effect->canCreateNewBoat() && effect->getSuccessChance(hero) == 100)
+				const bool realm = spell->getJsonKey() == "core:summonBoat" && hero->castableRealmMagicLevel(spell.get()) > 0;
+				if(realm || (effect->canCreateNewBoat() && effect->getSuccessChance(hero) == 100))
 				{
 					// TODO: For lower school level we might need to check the existence of some boat
 					summonableVirtualBoats[hero] = std::make_shared<SummonBoatAction>(spell->id);
@@ -206,9 +207,11 @@ namespace AIPathfinding
 		{
 			const CGHeroInstance * hero = nodeStorage->getHero(source.node);
 
-			if(summonableVirtualBoats.contains(hero) && summonableVirtualBoats.at(hero)->canAct(aiNk, nodeStorage->getAINode(source.node)))
+			if(auto it = summonableVirtualBoats.find(hero); it != summonableVirtualBoats.end()
+				&& it->second->canAct(aiNk, nodeStorage->getAINode(source.node)))
 			{
-				virtualBoat = summonableVirtualBoats.at(hero);
+				if(!it->second->usesRealmBoat(hero) || destination.coord == hero->bestLocation())
+					virtualBoat = it->second;
 			}
 		}
 

@@ -22,6 +22,7 @@ struct CGPathNode;
 struct CGPath;
 struct TryMoveHero;
 enum class EPathNodeAction : ui8;
+namespace RealmMagic { class TravelAccessQuery; }
 
 class HeroMovementController
 {
@@ -35,6 +36,11 @@ class HeroMovementController
 	const CGHeroInstance * currentlyMovingHero = nullptr;
 	AudioPath currentMovementSoundName;
 	int currentMovementSoundChannel = -1;
+	std::unique_ptr<RealmMagic::TravelAccessQuery> flyAccess;
+	std::optional<int3> flyAccessOrigin;
+	ObjectInstanceID flyAccessHero;
+	std::map<int3, bool> flyLandingPlan;
+	void prepareFlyLandingPlan(const CGHeroInstance * hero, const CGPath & path);
 
 	bool canHeroStopAtNode(const CGPathNode & node) const;
 
@@ -51,6 +57,9 @@ class HeroMovementController
 	void stopMovementSound();
 
 public:
+	HeroMovementController();
+	~HeroMovementController();
+	bool isRealmFlyPathAllowed(const CGHeroInstance * hero, const CGPath & path);
 	// const queries
 
 	/// Returns true if hero should move through garrison without displaying garrison dialog

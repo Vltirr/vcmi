@@ -23,6 +23,7 @@
 #include "../../lib/mapObjects/CGHeroInstance.h"
 #include "../../lib/mapObjects/CGTownInstance.h"
 #include "../../lib/mapping/CMapHeader.h"
+#include "../../lib/mapping/CMap.h"
 #include "../../lib/mapping/TerrainTile.h"
 #include "../../lib/pathfinder/CPathfinder.h"
 #include "../../lib/pathfinder/PathfinderOptions.h"
@@ -38,6 +39,12 @@
 #include "../../lib/battle/BattleStateInfoForRetreat.h"
 #include "../../lib/battle/BattleInfo.h"
 #include "../../lib/CPlayerState.h"
+#include "../../lib/spells/CSpell.h"
+#include "../../lib/spells/CSpellHandler.h"
+#include "../../lib/spells/RealmMagic.h"
+#include "../../lib/spells/Problem.h"
+#include "../../lib/spells/ISpellMechanics.h"
+#include "../../lib/spells/ViewSpellInt.h"
 
 #include "AIGateway.h"
 #include "Goals/Goals.h"
@@ -525,8 +532,20 @@ void AIGateway::showMarketWindow(const IMarket * market, const CGHeroInstance * 
 
 void AIGateway::showWorldViewEx(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain)
 {
-	//TODO: AI support for ViewXXX spell
-	LOG_TRACE(logAi);
+	std::lock_guard lock(realmReconMutex);
+	for(const auto & object : objectPositions)
+		if(!cc->isVisible(object.pos))
+			realmReconTargets.insert(object.pos);
+	logAi->debug("Adventure reconnaissance received %d objects, %d hidden locations", objectPositions.size(), realmReconTargets.size());
+}
+
+int AIGateway::realmReconTargetsNear(const int3 & tile, int radius)
+{
+	std::lock_guard lock(realmReconMutex);
+	return std::ranges::count_if(realmReconTargets, [&](const auto & target)
+	{
+		return tile.z == target.z && RealmMagic::withinRadius(tile, target, radius);
+	});
 }
 
 std::optional<BattleAction> AIGateway::makeSurrenderRetreatDecision(const BattleID & battleID, const BattleStateInfoForRetreat & battleState)
@@ -863,6 +882,112 @@ bool AIGateway::makePossibleUpgrades(const CArmedInstance * obj)
 	return upgraded;
 }
 
+void AIGateway::castRealmSupportSpells(const std::vector<SpellID> & spells, const std::vector<const CGHeroInstance *> & heroes)
+{
+	const auto size = cc->getMapSize();
+	std::set<SpellID> reconCast;
+	for(const auto * hero : heroes)
+	{
+		if(hero->isGarrisoned() || hero->movementPointsRemaining() == 0)
+			continue;
+		std::vector<const CGObjectInstance *> visibleObjects;
+		for(const auto & id : nullkiller->memory->visitableObjs)
+			if(const auto * object = cc->tryGetObj(id); object && cc->isVisible(object))
+				visibleObjects.push_back(object);
+		const auto origin = hero->visitablePos();
+		for(const auto id : spells)
+		{
+			const auto * spell = id.toSpell();
+			const auto & key = spell->getJsonKey();
+			const bool recon = key == "core:viewAir" || key == "core:viewEarth";
+			if(!recon && key != "core:visions" && key != "core:disguise" && key != "core:scuttleBoat")
+				continue;
+			const int level = hero->castableRealmMagicLevel(spell);
+			spells::detail::ProblemImpl problem;
+			if(level == 0 || hero->mana < hero->getSpellCost(spell) + 20
+				|| !spell->getAdventureMechanics().canBeCast(problem, cc.get(), hero))
+				continue;
+
+			int3 target(-1);
+			const int power = hero->getEffectPower(spell);
+			if(recon)
+			{
+				if(reconCast.contains(id))
+					continue;
+				const int radius = std::min(level == 1 ? 10 + 5 * power : 10 * power, 24);
+				int hidden = 0;
+				for(int x = std::max(0, origin.x - radius); x < std::min(size.x, origin.x + radius + 1) && hidden < 4; x += 3)
+					for(int y = std::max(0, origin.y - radius); y < std::min(size.y, origin.y + radius + 1) && hidden < 4; y += 3)
+					{
+						const int3 tile(x, y, origin.z);
+						if(RealmMagic::withinRadius(origin, tile, radius) && !cc->isVisible(tile))
+							++hidden;
+					}
+				if(hidden < 4)
+					continue;
+				reconCast.insert(id);
+			}
+			else if(key == "core:visions")
+			{
+				const int radius = std::min(20, 5 + power);
+				if(hero->hasBonusOfType(BonusType::VISIONS) || std::ranges::none_of(visibleObjects, [&](const auto * object)
+				{
+					const auto pos = object->visitablePos();
+					return pos.z == origin.z && RealmMagic::withinRadius(origin, pos, radius)
+						&& (object->ID == Obj::MONSTER || ((object->ID == Obj::HERO || object->ID == Obj::TOWN)
+							&& cc->getPlayerRelations(playerID, object->getOwner()) == PlayerRelations::ENEMIES));
+				}))
+					continue;
+			}
+			else if(key == "core:disguise")
+			{
+				if(hero->hasBonusOfType(BonusType::DISGUISED) || std::ranges::none_of(visibleObjects, [&](const auto * object)
+				{
+					return object->ID == Obj::HERO && object->visitablePos().z == origin.z
+						&& RealmMagic::withinRadius(origin, object->visitablePos(), 12)
+						&& cc->getPlayerRelations(playerID, object->getOwner()) == PlayerRelations::ENEMIES;
+				}))
+					continue;
+			}
+			else
+			{
+				int bestEnemyDistance = 5;
+				for(const auto * object : visibleObjects)
+				{
+					const auto * boat = dynamic_cast<const CGBoat *>(object);
+					if(!boat || boat->getBoardedHero() || (boat->tempOwner.isValidPlayer()
+						&& cc->getPlayerRelations(playerID, boat->tempOwner) != PlayerRelations::ENEMIES))
+						continue;
+					const auto pos = boat->visitablePos();
+					if(!spell->getAdventureMechanics().canBeCastAt(problem, cc.get(), hero, pos))
+						continue;
+					for(const auto * enemy : visibleObjects)
+					{
+						const auto enemyPos = enemy->visitablePos();
+						if(enemy->ID != Obj::HERO || enemyPos.z != pos.z
+							|| cc->getPlayerRelations(playerID, enemy->getOwner()) != PlayerRelations::ENEMIES)
+							continue;
+						const int distance = enemyPos.dist2d(pos);
+						if(distance < bestEnemyDistance && std::ranges::none_of(heroes, [&](const auto * ownHero)
+						{
+							return ownHero->visitablePos().z == pos.z && RealmMagic::withinRadius(ownHero->visitablePos(), pos, distance + 2);
+						}))
+						{
+							target = pos;
+							bestEnemyDistance = distance;
+						}
+					}
+				}
+				if(!target.isValid())
+					continue;
+			}
+			logAi->debug("Realm Magic support cast %s by %s at %s", key, hero->getNameTextID(), target.toString());
+			cc->castSpell(hero, id, target);
+			break;
+		}
+	}
+}
+
 void AIGateway::makeTurn()
 {
 	try
@@ -874,6 +999,92 @@ void AIGateway::makeTurn()
 		cheatMapReveal(nullkiller);
 		memorizeVisitableObjs(nullkiller->memory, nullkiller->dangerHitMap, playerID, cc);
 		memorizeRevisitableObjs(nullkiller->memory, playerID, cc);
+		{
+			std::lock_guard lock(realmReconMutex);
+			realmReconTargets.clear();
+		}
+
+		if(cc->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		{
+			const auto * player = cc->getPlayerState(playerID);
+			std::vector<SpellID> spells;
+			cc->getAllowedSpells(spells);
+			const auto heroes = cc->getHeroesInfo();
+			const bool hasWater = static_cast<const IGameInfoCallback &>(*cc).gameState().getMap().isWaterMap();
+			int bestScore = 0;
+			SpellID bestSpell;
+			int bestLevel = 0;
+			for(const auto spell : spells)
+			{
+				const auto * definition = spell.toSpell();
+				const auto key = definition->getJsonKey();
+				const auto versions = RealmMagic::versions(cc->getSettings(), key);
+				if(versions.empty())
+					continue;
+				const bool naval = key == "core:summonBoat" || key == "core:scuttleBoat" || key == "core:waterWalk";
+				if(naval && !hasWater)
+					continue;
+				const auto bought = player->realmMagicResearch.find(spell);
+				const RealmMagic::Version * previous = nullptr;
+				for(const auto & version : versions)
+					if(bought != player->realmMagicResearch.end() && version.level == bought->second)
+						previous = &version;
+				for(const auto & version : versions)
+				{
+					if(!RealmMagic::researchBalances(player->arcaneKnowledge, player->highArcana, version, previous))
+						continue;
+					const int eligible = std::count_if(heroes.begin(), heroes.end(), [&](const auto * hero)
+					{
+						return hero->hasSpellbook() && hero->level >= static_cast<ui32>(version.heroLevel) && hero->manaLimit() >= version.mana;
+					});
+					if(eligible == 0)
+						continue;
+					const int value = key == "core:townPortal" || key == "core:fly" || key == "core:dimensionDoor" ? 10
+						: naval ? 5 : 2;
+					const int score = value * eligible * (version.level + 1);
+					if(score > bestScore)
+					{
+						bestScore = score;
+						bestSpell = spell;
+						bestLevel = version.level;
+					}
+				}
+			}
+			if(bestScore > 0)
+				cc->researchRealmMagic(bestSpell, bestLevel);
+			castRealmSupportSpells(spells, heroes);
+			for(const auto id : spells)
+			{
+				const auto * spell = id.toSpell();
+				if(spell->getJsonKey() != "further-horizons.magic.realm-magic:manaAlchemy")
+					continue;
+				const CGHeroInstance * caster = nullptr;
+				const CGTownInstance * target = nullptr;
+				int64_t bestGold = 0;
+				for(const auto * hero : heroes)
+				{
+					spells::detail::ProblemImpl problem;
+					if(hero->getOwner() != playerID || hero->mana < hero->getSpellCost(spell) + 20
+						|| !spell->getAdventureMechanics().canBeCast(problem, cc.get(), hero))
+						continue;
+					for(const auto * town : player->getTowns())
+					{
+						if(!spell->getAdventureMechanics().canBeCastAt(problem, cc.get(), hero, town->visitablePos()))
+							continue;
+						const auto & hall = town->getTown()->buildings.at(BuildingID::HALL_LEVEL(town->hallLevel()));
+						const auto gold = hall->produce[EGameResID::GOLD] * std::min<int64_t>(25, 5LL + 2LL * hero->getEffectPower(spell)) / 100;
+						if(gold > bestGold)
+						{
+							bestGold = gold;
+							caster = hero;
+							target = town;
+						}
+					}
+				}
+				if(caster)
+					cc->castSpell(caster, id, target->visitablePos());
+			}
+		}
 
 		const auto start = std::chrono::high_resolution_clock::now();
 		nullkiller->makeTurn();
@@ -1250,6 +1461,46 @@ HeroMovementResult AIGateway::moveHeroToTile(const int3 dst, const HeroPtr & her
 			return nullptr;
 		};
 
+		std::set<int> overflightSteps;
+		const auto * fly = cc->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+			? LIBRARY->spells()->getByName("core:fly") : nullptr;
+		if(fly && heroPtr->learnedRealmMagicLevel(fly->getId()) > 0
+			&& heroPtr->hasBonus(Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(fly->getId())).And(Selector::type()(BonusType::FLYING_MOVEMENT))))
+		{
+			std::optional<RealmMagic::TravelAccessQuery> access;
+			if(heroPtr->realmMagicFlightOrigin)
+				access.emplace(*cc, *heroPtr.get(), *heroPtr->realmMagicFlightOrigin);
+			for(int step = i; step > 0 && !path.nodes[step - 1].turns; --step)
+			{
+				const auto & next = path.nodes[step - 1];
+				const bool continues = step > 1 && !path.nodes[step - 2].turns;
+				if(isTeleportAction(next.action))
+				{
+					if(access)
+						return HeroMovementResult::BLOCKED;
+					continue;
+				}
+				if(next.layer == EPathfindingLayer::AIR)
+				{
+					if(!access)
+						access.emplace(*cc, *heroPtr.get(), path.nodes[step].coord);
+					if(continues)
+						continue;
+					return HeroMovementResult::BLOCKED;
+				}
+				if(!access)
+					continue;
+				if(access->canLand(next.coord))
+				{
+					access.reset();
+					continue;
+				}
+				if(!continues || next.layer != EPathfindingLayer::LAND || next.action != EPathNodeAction::NORMAL)
+					return HeroMovementResult::BLOCKED;
+				overflightSteps.insert(step);
+			}
+		}
+
 		auto doMovement = [&](int3 dst, bool transit, const EPathfindingLayer & layer)
 		{
 			// Mirror server-side check: interaction with objects of players that were not met yet
@@ -1383,7 +1634,7 @@ HeroMovementResult AIGateway::moveHeroToTile(const int3 dst, const HeroPtr & her
 				isConnected = CGTeleport::isConnected(nextObjectTop, getObj(path.nodes[i - 2].coord, false));
 				isNextObjectTeleport = CGTeleport::isTeleport(nextObjectTop);
 			}
-			if(isConnected || isNextObjectTeleport || nextNode.layer == EPathfindingLayer::AIR)
+			if(isConnected || isNextObjectTeleport || nextNode.layer == EPathfindingLayer::AIR || overflightSteps.contains(i))
 				// Hero should be able to go through object if it's allow transit
 				doMovement(nextCoord, true, nextNode.layer);
 			else

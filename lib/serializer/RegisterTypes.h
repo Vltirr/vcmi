@@ -322,4 +322,7 @@ void registerTypes(Serializer &s)
 	s.template registerType<BattleFocusChanged>(60000);
 	s.template registerType<BattleActivationUsageChanged>(60001);
 	s.template registerType<BattleActivationCooldownChanged>(60002);
+	s.template registerType<ResearchRealmMagic>(60003);
+	s.template registerType<SetRealmMagicResearch>(60004);
+	s.template registerType<PrepareRealmMagicFlight>(60005);
 }

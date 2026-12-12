@@ -23,6 +23,7 @@
 #include "CanvasImage.h"
 #include "render/CDefFile.h"
 #include "render/Colors.h"
+#include "render/EFont.h"
 #include "render/ColorFilter.h"
 #include "IScreenHandler.h"
 #include "render/hdEdition/HdImageLoader.h"
@@ -698,6 +699,29 @@ std::shared_ptr<const IFont> RenderHandler::loadFont(EFonts font)
 {
 	if (fonts.count(font))
 		return fonts.at(font);
+
+	if(font >= FONT_REALM_SERIF_9 && font < FONT_REALM_ALTERNATE_SHADOW_END)
+	{
+		const bool alternateShadow = font >= FONT_REALM_ALTERNATE_SHADOW_9;
+		const int profile = font - (alternateShadow ? FONT_REALM_ALTERNATE_SHADOW_9 : FONT_REALM_SERIF_9);
+		JsonNode config;
+		config["file"].String() = std::array{"NotoSerif-Medium.ttf", "NotoSerif-Bold.ttf", "NotoSans-Medium.ttf"}.at(profile / 16);
+		config["size"].Integer() = 9 + profile % 16;
+		config["noShadow"].Bool() = (profile / 16 == 2) != alternateShadow;
+		auto loadedFont = std::make_shared<FontChain>();
+		try
+		{
+			loadedFont->addTrueTypeFont(config, true);
+		}
+		catch(const std::exception & e)
+		{
+			logGlobal->error("Realm Magic font %d: %s; using small font", static_cast<int>(font), e.what());
+			fonts[font] = loadFont(FONT_SMALL);
+			return fonts.at(font);
+		}
+		fonts[font] = loadedFont;
+		return loadedFont;
+	}
 
 	const int8_t index = static_cast<int8_t>(font);
 	logGlobal->debug("Loading font %d", static_cast<int>(index));

@@ -99,7 +99,7 @@ public:
 	std::shared_ptr<IMapRendererContext> getContext() const;
 
 	void setViewCenter(const int3 & position);
-	void setViewCenter(const Point & position, int level);
+	void setViewCenter(const Point & position, int level, int leftPadding = 0);
 	void setTileSize(const Point & tileSize, bool setTarget = true);
 	void modifyTileSize(int stepsChange, bool useDeadZone);
 	void tick(uint32_t timePassed);
@@ -111,6 +111,6 @@ public:
 	void activateSpellViewContext();
 	void activatePuzzleMapContext(const int3 & grailPosition);
 
-	void setTerrainVisibility(bool showAllTerrain);
+	void setTerrainVisibility(bool showAllTerrain, const int3 & center, int64_t radius);
 	void setOverlayVisibility(const std::vector<ObjectPosInfo> & objectPositions);
 };

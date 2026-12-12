@@ -72,6 +72,19 @@ struct DLL_LINKAGE MoveHero : public CPackForServer
 	}
 };
 
+struct DLL_LINKAGE PrepareRealmMagicFlight : public CPackForServer
+{
+	ObjectInstanceID hid;
+	std::vector<int3> landingTiles;
+	void visitTyped(ICPackVisitor & visitor) override;
+	template<typename Handler> void serialize(Handler & h)
+	{
+		h & static_cast<CPackForServer &>(*this);
+		h & hid;
+		h & landingTiles;
+	}
+};
+
 struct DLL_LINKAGE CastleTeleportHero : public CPackForServer
 {
 	CastleTeleportHero() = default;
@@ -316,6 +329,21 @@ struct DLL_LINKAGE SpellResearch : public CPackForServer
 		h & tid;
 		h & spellAtSlot;
 		h & accepted;
+	}
+};
+
+struct DLL_LINKAGE ResearchRealmMagic : public CPackForServer
+{
+	SpellID spell;
+	int level = 0;
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & static_cast<CPackForServer &>(*this);
+		h & spell;
+		h & level;
 	}
 };
 

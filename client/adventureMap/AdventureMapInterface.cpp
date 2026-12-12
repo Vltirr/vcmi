@@ -339,9 +339,9 @@ void AdventureMapInterface::centerOnTile(int3 on)
 	widget->getMapView()->onCenteredTile(on);
 }
 
-void AdventureMapInterface::centerOnObject(const CGObjectInstance * obj)
+void AdventureMapInterface::centerOnObject(const CGObjectInstance * obj, int visibleLeft)
 {
-	widget->getMapView()->onCenteredObject(obj);
+	widget->getMapView()->onCenteredObject(obj, visibleLeft);
 }
 
 int3 AdventureMapInterface::getMapViewCenter() const
@@ -871,6 +871,18 @@ void AdventureMapInterface::onTileHovered(const int3 &targetPosition)
 				pathNode = GAME->interface()->getPathsInfo(hero)->getPathInfo(objAtTile->visitablePos());
 		}
 
+		if(pathNode->reachable() && GAME->interface()->cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+			&& hero->hasBonusOfType(BonusType::FLYING_MOVEMENT))
+		{
+			CGPath path;
+			if(GAME->interface()->getPathsInfo(hero)->getPath(path, pathNode->coord, pathNode->layer)
+				&& !GAME->interface()->isRealmFlyPathAllowed(hero, path))
+			{
+				ENGINE->cursor().set(Cursor::Map::POINTER);
+				return;
+			}
+		}
+
 		int turns = pathNode->turns;
 		vstd::amin(turns, 3);
 		switch(pathNode->action)
@@ -1120,10 +1132,10 @@ void AdventureMapInterface::openWorldView()
 	openWorldView(11);
 }
 
-void AdventureMapInterface::openWorldView(const std::vector<ObjectPosInfo>& objectPositions, bool showTerrain)
+void AdventureMapInterface::openWorldView(const std::vector<ObjectPosInfo>& objectPositions, bool showTerrain, const int3 & center, int64_t radius)
 {
 	openWorldView(11);
-	widget->getMapView()->onViewSpellActivated(11, objectPositions, showTerrain);
+	widget->getMapView()->onViewSpellActivated(11, objectPositions, showTerrain, center, radius);
 }
 
 void AdventureMapInterface::enterDisembarkMode()

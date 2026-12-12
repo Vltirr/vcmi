@@ -15,6 +15,9 @@
 
 #include "../../../lib/mapObjectConstructors/AObjectTypeHandler.h"
 #include "../../../lib/mapObjectConstructors/CObjectClassesHandler.h"
+#include "../../../lib/gameState/InfoAboutArmy.h"
+#include "../../../lib/IGameSettings.h"
+#include "../../../lib/spells/CSpellHandler.h"
 
 namespace NK2AI
 {
@@ -28,6 +31,24 @@ ui64 FuzzyHelper::evaluateDanger(const int3 & tile, const CGHeroInstance * visit
 
 	ui64 objectDanger = 0;
 	ui64 guardDanger = 0;
+	const auto * visions = visitor && cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+		? LIBRARY->spells()->getByName("core:visions") : nullptr;
+	const bool realmScouting = visions && visitor->learnedRealmMagicLevel(visions->getId()) > 0;
+	auto estimateGuard = [&](const CGObjectInstance * object) -> ui64
+	{
+		const auto estimate = evaluateDanger(object);
+		if(!realmScouting || object->ID != Obj::MONSTER || visitor->hasRealmVisions(object, BonusCustomSubtype::visionsMonsters))
+			return estimate;
+
+		const auto * army = dynamic_cast<const CArmedInstance *>(object);
+		if(!army)
+			return estimate;
+		const auto exactStrength = army->getArmyStrength();
+		if(exactStrength == 0)
+			return estimate;
+		const ArmyDescriptor visibleArmy(army, false);
+		return static_cast<ui64>(estimate * (static_cast<double>(std::max(0, visibleArmy.getStrength())) / exactStrength));
+	};
 
 	auto visitableObjects = cb->getVisitableObjs(tile);
 	// in some scenarios hero happens to be "under" the object (eg town). Then we consider ONLY the hero.
@@ -41,7 +62,7 @@ ui64 FuzzyHelper::evaluateDanger(const int3 & tile, const CGHeroInstance * visit
 
 	if(const CGObjectInstance * dangerousObject = vstd::backOrNull(visitableObjects))
 	{
-		objectDanger = evaluateDanger(dangerousObject); //unguarded objects can also be dangerous or unhandled
+		objectDanger = estimateGuard(dangerousObject);
 
 		if(objWithID<Obj::HERO>(dangerousObject))
 		{
@@ -72,7 +93,7 @@ ui64 FuzzyHelper::evaluateDanger(const int3 & tile, const CGHeroInstance * visit
 				auto guards = cb->getGuardingCreatures(it->second->visitablePos());
 
 				for(auto cre : guards)
-					vstd::amax(guardDanger, evaluateDanger(cre));
+					vstd::amax(guardDanger, estimateGuard(cre));
 			}
 		}
 	}
@@ -81,7 +102,7 @@ ui64 FuzzyHelper::evaluateDanger(const int3 & tile, const CGHeroInstance * visit
 	{
 		auto guards = cb->getGuardingCreatures(tile);
 		for(auto cre : guards)
-			vstd::amax(guardDanger, evaluateDanger(cre)); //we are interested in strongest monster around
+			vstd::amax(guardDanger, estimateGuard(cre)); //we are interested in strongest monster around
 	}
 
 	//TODO mozna odwiedzic blockvis nie ruszajac straznika

@@ -56,9 +56,19 @@ namespace scripting
 class MapEventDispatcher;
 }
 
+namespace RealmMagic { class TravelAccessQuery; }
+
 class CGameHandler : public Environment, public IGameEventCallback
 {
 	IGameServer & server;
+	struct FlightAccess
+	{
+		std::weak_ptr<CGObjectInstance> hero;
+		int3 origin;
+		std::unique_ptr<RealmMagic::TravelAccessQuery> query;
+	};
+	std::map<ObjectInstanceID, FlightAccess> flightAccess;
+	RealmMagic::TravelAccessQuery & getFlightAccess(const CGHeroInstance & hero);
 
 public:
 	std::unique_ptr<HeroPoolProcessor> heroPool;
@@ -96,10 +106,11 @@ public:
 	bool isInGarrisonDialog(PlayerColor player, ObjectInstanceID army);
 	/// Whether the player may remove units from the army: own armies, or armies without owner shown in the player's garrison window. Does not check CArmedInstance::isLocked
 	bool canTakeTroopsFrom(PlayerColor player, const CArmedInstance * army);
-	void giveSpells(const CGTownInstance *t, const CGHeroInstance *h);
+	void giveSpells(const CGTownInstance *t, const CGHeroInstance *h, bool learnRealmVersions = true);
 
 	IGameInfoCallback & gameInfo();
 	const CGameState & gameState() const { return *gs; }
+	bool prepareRealmMagicFlight(ObjectInstanceID hero, const std::vector<int3> & landingTiles);
 
 	// Helpers to create new object of specified type
 
@@ -253,6 +264,7 @@ public:
 	bool visitTownBuilding(ObjectInstanceID tid, BuildingID bid);
 	bool razeStructure(ObjectInstanceID tid, BuildingID bid);
 	bool spellResearch(ObjectInstanceID tid, SpellID spellAtSlot, bool accepted);
+	bool researchRealmMagic(PlayerColor player, SpellID spell, int level);
 	bool disbandCreature( ObjectInstanceID id, SlotID pos );
 	bool arrangeStacks( ObjectInstanceID id1, ObjectInstanceID id2, ui8 what, SlotID p1, SlotID p2, si32 val, PlayerColor player);
 	bool bulkMoveArmy(ObjectInstanceID srcArmy, ObjectInstanceID destArmy, SlotID srcSlot);

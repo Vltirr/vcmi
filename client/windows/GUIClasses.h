@@ -201,7 +201,8 @@ class CObjectListWindow : public CWindowObject
 	std::function<void(int)> onSelect;//called when OK button is pressed, returns id of selected item.
 	std::shared_ptr<CIntObject> titleWidget;
 	std::shared_ptr<CLabel> title;
-	std::shared_ptr<CLabel> descr;
+	std::shared_ptr<CPicture> descriptionDividerCover;
+	std::shared_ptr<CTextBox> descr;
 	std::function<std::shared_ptr<IImage>(size_t)> imageLoader;
 
 	std::shared_ptr<CListBox> list;

@@ -205,7 +205,7 @@ public:
 
 	/// Changes position on map to center selected location
 	void centerOnTile(int3 on);
-	void centerOnObject(const CGObjectInstance *obj);
+	void centerOnObject(const CGObjectInstance *obj, int visibleLeft = 0);
 
 	/// tile the map view is currently centered on
 	int3 getMapViewCenter() const;
@@ -236,7 +236,7 @@ public:
 	void openWorldView(int tileSize);
 
 	/// opens world view with specific info, e.g. after View Earth/Air is shown
-	void openWorldView(const std::vector<ObjectPosInfo>& objectPositions, bool showTerrain);
+	void openWorldView(const std::vector<ObjectPosInfo>& objectPositions, bool showTerrain, const int3 & center = {}, int64_t radius = -1);
 
 	/// update state of buttons
 	void updateActiveState();

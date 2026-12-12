@@ -63,11 +63,13 @@ private:
 
 	bool waterWalkingTest;
 	bool flyingMovementTest;
+	bool realmFlyingMovement = false;
 	bool freeShipBoardingTest;
 
 public:
 	int hasWaterWalking() const;
 	int hasFlyingMovement() const;
+	bool hasRealmFlyingMovement() const { return realmFlyingMovement; }
 	int hasNoTerrainPenalty(const TerrainId & terrain) const;
 	int hasFreeShipBoarding() const;
 

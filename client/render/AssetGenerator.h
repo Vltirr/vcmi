@@ -43,7 +43,7 @@ public:
 	void addUniversityBackground(const std::string & fileName, const Point & size, int skillColumns);
 	void addUniversityConfirmBackground(const std::string & fileName, const Point & size, int costElements);
 
-	AnimationLayoutMap createAdventureMapButton(const ImagePath & overlay, bool small);
+	AnimationLayoutMap createAdventureMapButton(const ImagePath & overlay, bool small, int overlayGrowth = 0);
 	AnimationLayoutMap createSliderBar(bool brown, bool horizontal, int length);
 	AnimationLayoutMap createAdventureOptionsButton(const ImagePath & overlay);
 

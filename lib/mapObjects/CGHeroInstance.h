@@ -78,6 +78,7 @@ private:
 	std::unique_ptr<CCommanderInstance> commander;
 
 	std::set<SpellID> spells; //known spells (spell IDs)
+	std::map<SpellID, int> realmMagicLearned;
 	ObjectInstanceID visitedTown; //set if hero is visiting town or in the town garrison
 	ObjectInstanceID boardedBoat; //set to CGBoat when sailing
 	/// Special terrain, such as Cursed Ground, whose bonuses hero receives. Not serialized - restored from hero position
@@ -188,6 +189,13 @@ public:
 	/// Maximum level usable from learned spells; external spell grants bypass this limit.
 	int maxCastableSpellLevel() const;
 	void addSpellToSpellbook(const SpellID & spell);
+	void learnRealmMagicVersion(SpellID spell, int version);
+	int learnedRealmMagicLevel(SpellID spell) const;
+	int castableRealmMagicLevel(const spells::Spell * spell) const;
+	int realmMagicLevelToLearn(SpellID spell, int researched) const;
+	std::optional<int3> realmMagicFlightOrigin;
+	bool realmMagicFlightCrossedWater = false;
+	bool hasRealmVisions(const CGObjectInstance * target, BonusSubtypeID subtype) const;
 	void removeSpellFromSpellbook(const SpellID & spell);
 	bool spellbookContainsSpell(const SpellID & spell) const;
 	std::vector<BonusSourceID> getSourcesForSpell(const SpellID & spell) const;
@@ -412,6 +420,12 @@ public:
 		h & gender;
 		h & inTownGarrison;
 		h & spells;
+		if(h.hasFeature(Handler::Version::REALM_MAGIC_RESEARCH))
+		{
+			h & realmMagicLearned;
+			h & realmMagicFlightOrigin;
+			h & realmMagicFlightCrossedWater;
+		}
 		h & patrol;
 		h & moveDir;
 		if (h.hasFeature(Handler::Version::DISABLE_TACTICS))

@@ -17,6 +17,7 @@
 #include "render/AssetGenerator.h"
 #include "render/IRenderHandler.h"
 #include "../GameEngine.h"
+#include "../RealmMagicAppearance.h"
 #include "../GameInstance.h"
 #include "../gui/WindowHandler.h"
 #include "../gui/Shortcut.h"
@@ -32,6 +33,7 @@
 #include "../../lib/texts/CGeneralTextHandler.h"
 #include "../../lib/json/JsonNode.h"
 #include "../../lib/filesystem/ResourcePath.h"
+#include "../../lib/filesystem/Filesystem.h"
 #include "../widgets/TextControls.h"
 
 AdventureOptions::AdventureOptions()
@@ -54,9 +56,23 @@ AdventureOptions::AdventureOptions()
 	{
 		const std::string shortcutId = entry["shortcut"].String();
 		const EShortcut   shortcut   = ENGINE->shortcuts().findShortcut(shortcutId);
+		if(shortcut == EShortcut::ADVENTURE_REALM_MAGIC && !shortcutStates.contains(shortcut))
+			continue;
 
 		AnimationPath animPath;
-		if(enhanced && !entry["overlay"].isNull())
+		if(shortcut == EShortcut::ADVENTURE_REALM_MAGIC)
+		{
+			const auto animation = RealmMagicAppearance().icon("adventure", "realmMagic/book-toolbar/A/toolbar");
+			const auto directory = animation.substr(0, animation.find_last_of('/'));
+			const auto outlined = directory + "/options-overlay.png";
+			const auto overlay = CResourceHandler::get()->existsResource(ResourcePath("SPRITES/" + outlined, EResType::IMAGE)) ? outlined : directory + "/toolbar-overlay.png";
+			animPath = AnimationPath::builtin("SPRITES/realmMagic/adventure-options");
+			auto generator = ENGINE->renderHandler().getAssetGenerator();
+			auto frames = generator->createAdventureOptionsButton(ImagePath::builtin(overlay));
+			generator->addAnimationFile(animPath, frames);
+			ENGINE->renderHandler().updateGeneratedAssets();
+		}
+		else if(enhanced && !entry["overlay"].isNull())
 		{
 			const std::string overlayName = entry["overlay"].String();
 			animPath = AnimationPath::builtin("SPRITES/" + overlayName);
@@ -91,7 +107,7 @@ AdventureOptions::AdventureOptions()
 		be.shortcut  = shortcut;
 		be.isBlocked = isBlocked;
 		be.callback  = callback;
-		be.labelKey  = (enhanced && !entry["label"].isNull()) ? entry["label"].String() : "";
+		be.labelKey  = ((enhanced || shortcut == EShortcut::ADVENTURE_REALM_MAGIC) && !entry["label"].isNull()) ? entry["label"].String() : "";
 		allEntries.push_back(std::move(be));
 	}
 

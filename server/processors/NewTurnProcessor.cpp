@@ -276,7 +276,18 @@ ResourceSet NewTurnProcessor::generatePlayerIncome(PlayerColor playerID, bool ne
 	incomeHandicapped.applyHandicap(playerSettings->handicap.percentIncome);
 
 	for (const auto * obj :	state.getOwnedObjects())
-		incomeHandicapped += obj->asOwnable()->dailyIncome();
+	{
+		const auto production = obj->asOwnable()->dailyIncome();
+		incomeHandicapped += production;
+		if(const auto * town = dynamic_cast<const CGTownInstance *>(obj); town && town->hallLevel() >= 0
+			&& town->hasBonusOfType(BonusType::TOWN_HALL_INCOME_PERCENT))
+		{
+			const auto percent = town->valOfBonuses(BonusType::TOWN_HALL_INCOME_PERCENT);
+			const auto baseHallGold = town->getTown()->buildings.at(BuildingID::HALL_LEVEL(town->hallLevel()))->produce[EGameResID::GOLD];
+			logGlobal->debug("Town %d day %d hall gold %d percent %d total gold %d",
+				town->id.getNum(), gameHandler->gameInfo().getCalendar().getCurrentDay(), baseHallGold, percent, production[EGameResID::GOLD]);
+		}
+	}
 
 	if (!state.isHuman())
 	{

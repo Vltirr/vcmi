@@ -25,8 +25,13 @@ void ProblemImpl::add(MetaString && description, Severity severity)
 
 void ProblemImpl::getAll(std::vector<std::string> & target) const
 {
+	getAll(target, *LIBRARY->staticTexts());
+}
+
+void ProblemImpl::getAll(std::vector<std::string> & target, const ITranslator & translator) const
+{
 	for(const auto & p : data)
-		target.push_back(p.first.toString(LIBRARY->staticTexts()));
+		target.push_back(p.first.toString(&translator));
 }
 
 //void ProblemImpl::getMostSevere(std::vector<std::string> & target) const

@@ -72,13 +72,15 @@ enum class ESerializationVersion : int32_t
 	VERSIONED_REPLAY_CHAPTERS, // preserve the format of embedded snapshots and packs
 
 	REGISTRY_BATTLE_ACTIONS = 0x40000009, // new fork action IDs and explicit turn state; older fork files are unsupported
+	REALM_MAGIC_RESEARCH,
+	REALM_MAGIC_MAP_SETUP,
 
 	RELEASE_170 = HOTA_MAP_STACK_COUNT,
 	RELEASE_174 = CUSTOM_GARRISON_TITLE,
 
 	MINIMAL = RELEASE_170,
 	UPSTREAM_CURRENT = NEUTRAL_TOWN_EVENTS,
-	FORK_CURRENT = REGISTRY_BATTLE_ACTIONS,
+	FORK_CURRENT = REALM_MAGIC_MAP_SETUP,
 	CURRENT = 0x40000000 | (static_cast<int32_t>(UPSTREAM_CURRENT) << 8) | (static_cast<int32_t>(FORK_CURRENT) & 0xff),
 };
 

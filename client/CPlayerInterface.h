@@ -168,6 +168,7 @@ protected: // Call-ins from server, should not be called directly, but only via 
 	void playerStartsTurn(PlayerColor player) override; //called before yourTurn on active interface
 	void playerEndsTurn(PlayerColor player) override;
 	void showWorldViewEx(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain) override;
+	void showRealmWorldView(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain, const int3 & center, int64_t radius) override;
 	void setColorScheme(ColorScheme scheme) override;
 	void responseStatistic(StatisticDataSet & statistic) override;
 
@@ -225,6 +226,7 @@ public: // public interface for use by client via GAME->interface() access
 	void showYesNoDialog(const std::string &text, CFunctionList<void()> onYes, CFunctionList<void()> onNo, const std::vector<std::shared_ptr<CComponent>> & components = std::vector<std::shared_ptr<CComponent>>(), uint32_t timeoutMs = 0, QuestionID questionID = QuestionID::NONE);
 
 	void moveHero(const CGHeroInstance *h, const CGPath& path);
+	bool isRealmFlyPathAllowed(const CGHeroInstance * hero, const CGPath & path) const;
 
 	void tryDigging(const CGHeroInstance *h);
 	void showShipyardDialogOrProblemPopup(const IShipyard *obj); //obj may be town or shipyard;

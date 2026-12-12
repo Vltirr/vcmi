@@ -12,8 +12,11 @@
 
 #include "AdventureSpellEffect.h"
 
+namespace RealmMagic { class TravelAccessQuery; }
+
 class DimensionDoorEffect final : public AdventureSpellRangedEffect
 {
+	const CSpell * owner;
 	std::string cursor;
 	std::string cursorGuarded;
 	int movementPointsRequired;
@@ -29,6 +32,7 @@ public:
 	bool doesWaterLandFailureTakePoints() const;
 	bool doesExposeFogOfWar() const;
 	bool isValidTargetFrom(const IGameInfoCallback * cb, const spells::Caster * caster, const int3 & source, const int3 & destination) const final;
+	bool isValidTargetFrom(const IGameInfoCallback * cb, const spells::Caster * caster, const int3 & source, const int3 & destination, RealmMagic::TravelAccessQuery * access) const;
 
 private:
 	bool canBeCastImpl(spells::Problem & problem, const IGameInfoCallback * cb, const spells::Caster * caster) const final;

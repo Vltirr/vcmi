@@ -27,6 +27,7 @@ void NodeStorage::initialize(const PathfinderOptions & options, const IGameInfoC
 	playerTeam = gameInfo.getPlayerTeam(player);
 	useFlying = options.useFlying;
 	useWaterWalking = options.useWaterWalking;
+	out.hpos = options.startTile.value_or(out.hero->visitablePos());
 }
 
 EPathAccessibility NodeStorage::evaluateAccessibility(

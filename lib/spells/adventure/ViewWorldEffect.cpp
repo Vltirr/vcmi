@@ -12,6 +12,8 @@
 
 #include "ViewWorldEffect.h"
 
+#include "../CSpell.h"
+#include "../RealmMagic.h"
 
 #include "../../CPlayerState.h"
 #include "../../callback/IGameInfoCallback.h"
@@ -21,6 +23,7 @@
 #include "../../networkPacks/PacksForClient.h"
 
 ViewWorldEffect::ViewWorldEffect(LibraryLoadContext & context, const CSpell * s, const JsonNode & config)
+	: owner(s)
 {
 	showTerrain = config["showTerrain"].Bool();
 
@@ -42,6 +45,39 @@ ESpellCastResult ViewWorldEffect::applyAdventureEffects(SpellCastEnvironment * e
 
 	pack.player = parameters.caster->getCasterOwner();
 	pack.showTerrain = showTerrain;
+
+	const auto * hero = parameters.caster->getHeroCaster();
+	const int level = hero ? hero->castableRealmMagicLevel(owner) : 0;
+	if(level > 0 && (owner->getJsonKey() == "core:viewAir" || owner->getJsonKey() == "core:viewEarth"))
+	{
+		const bool earth = owner->getJsonKey() == "core:viewEarth";
+		const auto origin = hero->visitablePos();
+		const int64_t power = hero->getEffectPower(owner);
+		const int64_t radius = level == 1 ? 10 + 5 * power : 10 * power;
+		pack.showTerrain = earth;
+		pack.terrainCenter = origin;
+		pack.terrainRadius = radius;
+		for(const auto & obj : env->getMap()->getObjects())
+		{
+			if(!obj || !RealmMagic::withinRadius(origin, obj->visitablePos(), radius))
+				continue;
+
+			if(earth && (obj->ID == Obj::RESOURCE || obj->ID == Obj::MINE || obj->ID == Obj::ABANDONED_MINE))
+				pack.objectPositions.emplace_back(obj);
+			if(!earth && (obj->ID == Obj::ARTIFACT || obj->ID == Obj::TOWN))
+				pack.objectPositions.emplace_back(obj);
+			if(!earth && level == 3 && obj->ID == Obj::HERO)
+			{
+				const auto * observed = dynamic_cast<const CGHeroInstance *>(obj);
+				if(observed && env->getCb()->getPlayerRelations(pack.player, observed->getOwner()) == PlayerRelations::ENEMIES
+					&& (!observed->hasBonusOfType(BonusType::DISGUISED)
+						|| env->getCb()->isVisibleFor(observed->visitablePos(), pack.player)))
+					pack.objectPositions.emplace_back(obj);
+			}
+		}
+		env->apply(pack);
+		return ESpellCastResult::OK;
+	}
 
 	const auto & fowMap = env->getCb()->getPlayerTeam(parameters.caster->getCasterOwner())->fogOfWarMap;
 

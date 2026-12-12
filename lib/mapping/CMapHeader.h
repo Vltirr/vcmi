@@ -76,6 +76,7 @@ struct DLL_LINKAGE PlayerInfo
 	bool generateHeroAtMainTown; /// The default value is false.
 	int3 posOfMainTown;
 	TeamID team; /// The default value NO_TEAM
+	std::map<SpellID, int> realmMagicResearch;
 
 	template <typename Handler>
 	void serialize(Handler & h)
@@ -95,6 +96,8 @@ struct DLL_LINKAGE PlayerInfo
 		h & posOfMainTown;
 		h & team;
 		h & mainHeroInstance;
+		if(h.hasFeature(Handler::Version::REALM_MAGIC_MAP_SETUP))
+			h & realmMagicResearch;
 	}
 };
 

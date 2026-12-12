@@ -127,6 +127,11 @@ void SetResources::visitTyped(ICPackVisitor & visitor)
 	visitor.visitSetResources(*this);
 }
 
+void SetRealmMagicResearch::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitSetRealmMagicResearch(*this);
+}
+
 void SetPrimarySkill::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitSetPrimarySkill(*this);
@@ -591,6 +596,11 @@ void MoveHero::visitTyped(ICPackVisitor & visitor)
 	visitor.visitMoveHero(*this);
 }
 
+void PrepareRealmMagicFlight::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitPrepareRealmMagicFlight(*this);
+}
+
 void CastleTeleportHero::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitCastleTeleportHero(*this);
@@ -644,6 +654,11 @@ void RazeStructure::visitTyped(ICPackVisitor & visitor)
 void SpellResearch::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitSpellResearch(*this);
+}
+
+void ResearchRealmMagic::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitResearchRealmMagic(*this);
 }
 
 void RecruitCreatures::visitTyped(ICPackVisitor & visitor)

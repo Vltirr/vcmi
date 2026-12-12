@@ -49,6 +49,8 @@
 #include "../pathfinder/TurnInfo.h"
 #include "../serializer/JsonSerializeFormat.h"
 #include "../spells/CSpell.h"
+#include "../spells/RealmMagic.h"
+#include <vcmi/spells/Service.h>
 #include "../mapObjectConstructors/AObjectTypeHandler.h"
 #include "../mapObjectConstructors/CObjectClassesHandler.h"
 #include "MiscObjects.h"
@@ -415,6 +417,17 @@ void CGHeroInstance::initHero(IGameRandomizer & gameRandomizer, bool isFake)
 	}
 	else //remove placeholder
 		spells -= SpellID::PRESET;
+
+	std::erase_if(realmMagicLearned, [this](const auto & entry)
+	{
+		const auto versions = RealmMagic::versions(cb->getSettings(), entry.first.toSpell()->getJsonKey());
+		const bool valid = std::ranges::any_of(versions, [&entry](const auto & version) { return version.level == entry.second; });
+		if(valid)
+			spells.insert(entry.first);
+		else
+			logGlobal->warn("Map hero %s realmMagicLearned: invalid or disabled version %d of %s", instanceName, entry.second, entry.first.toSpell()->getJsonKey());
+		return !valid;
+	});
 
 	if(!vstd::contains(spells, SpellID::SPELLBOOK_PRESET))
 	{
@@ -1421,6 +1434,12 @@ const IObjectInterface * CGHeroInstance::getObject() const
 
 int32_t CGHeroInstance::getSpellCost(const spells::Spell * sp) const
 {
+	const int castable = castableRealmMagicLevel(sp);
+	const int realmLevel = castable > 0 ? castable : learnedRealmMagicLevel(sp->getId());
+	if(realmLevel > 0)
+		for(const auto & version : RealmMagic::versions(cb->getSettings(), sp->getJsonKey()))
+			if(version.level == realmLevel)
+				return version.mana;
 	return sp->getCost(getSpellSchoolLevel(sp));
 }
 
@@ -1527,6 +1546,48 @@ void CGHeroInstance::addSpellToSpellbook(const SpellID & spell)
 void CGHeroInstance::removeSpellFromSpellbook(const SpellID & spell)
 {
 	spells.erase(spell);
+	realmMagicLearned.erase(spell);
+}
+
+void CGHeroInstance::learnRealmMagicVersion(SpellID spell, int version)
+{
+	auto & learned = realmMagicLearned[spell];
+	learned = std::max(learned, version);
+	spells.insert(spell);
+}
+
+int CGHeroInstance::learnedRealmMagicLevel(SpellID spell) const
+{
+	const auto found = realmMagicLearned.find(spell);
+	return found == realmMagicLearned.end() ? 0 : found->second;
+}
+
+int CGHeroInstance::castableRealmMagicLevel(const spells::Spell * spell) const
+{
+	const int learned = learnedRealmMagicLevel(spell->getId());
+	if(learned == 0)
+		return 0;
+
+	int result = 0;
+	for(const auto & version : RealmMagic::versions(cb->getSettings(), spell->getJsonKey()))
+		if(version.level <= learned && static_cast<ui32>(version.heroLevel) <= level)
+			result = std::max(result, version.level);
+	return result;
+}
+
+int CGHeroInstance::realmMagicLevelToLearn(SpellID spell, int researched) const
+{
+	if(!hasSpellbook())
+		return 0;
+
+	const auto & settings = cb->getSettings();
+	const bool learnEarly = settings.getBoolean(EGameSettings::SPELLS_LEARN_NOW_CAST_LATER);
+	const int learned = learnedRealmMagicLevel(spell);
+	int result = 0;
+	for(const auto & version : RealmMagic::versions(settings, spell.toSpell()->getJsonKey()))
+		if(version.level <= researched && version.level > learned && (learnEarly || level >= static_cast<ui32>(version.heroLevel)))
+			result = std::max(result, version.level);
+	return result;
 }
 
 bool CGHeroInstance::spellbookContainsSpell(const SpellID & spell) const
@@ -1541,8 +1602,10 @@ std::vector<BonusSourceID> CGHeroInstance::getSourcesForSpell(const SpellID & sp
 
 	if(spellbook && spellbookContainsSpell(spellId))
 	{
-		bool usableFromBook = spellId.toSpell()->getLevel() <= maxCastableSpellLevel();
-		if(!usableFromBook)
+		const auto * spell = spellId.toSpell();
+		const bool usesRealmVersions = learnedRealmMagicLevel(spellId) > 0 && RealmMagic::isResearchSpell(cb->getSettings(), spell->getJsonKey());
+		bool usableFromBook = usesRealmVersions ? castableRealmMagicLevel(spell) > 0 : spell->getLevel() <= maxCastableSpellLevel();
+		if(!usableFromBook && !usesRealmVersions)
 		{
 			const auto specialtyBonuses = getBonuses(Selector::sourceType()(BonusSource::HERO_SPECIAL)
 				.And(Selector::subtype()(BonusSubtypeID(spellId))));
@@ -1593,7 +1656,7 @@ std::vector<BonusSourceID> CGHeroInstance::getSourcesForSpell(const SpellID & sp
 
 void CGHeroInstance::removeSpellbook()
 {
-	spells.clear();
+	removeAllSpells();
 
 	if(hasSpellbook())
 	{
@@ -1604,6 +1667,7 @@ void CGHeroInstance::removeSpellbook()
 void CGHeroInstance::removeAllSpells()
 {
 	spells.clear();
+	realmMagicLearned.clear();
 }
 
 const std::set<SpellID> & CGHeroInstance::getSpellsInSpellbook() const
@@ -1860,10 +1924,31 @@ void CGHeroInstance::initializeMapSpecifiedLevel(IGameRandomizer & gameRandomize
 		exp = std::max(exp, LIBRARY->heroh->reqExp(targetLevel));
 }
 
+bool CGHeroInstance::hasRealmVisions(const CGObjectInstance * target, BonusSubtypeID subtype) const
+{
+	const auto * spell = LIBRARY->spells()->getByName("core:visions");
+	if(!spell || learnedRealmMagicLevel(spell->getId()) == 0
+		|| !cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		return false;
+
+	const auto selector = Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(spell->getId()))
+		.And(Selector::typeSubtype(BonusType::VISIONS, subtype));
+	const auto bonuses = getBonuses(selector);
+	return !bonuses->empty() && target->visitablePos().z == visitablePos().z
+		&& RealmMagic::withinRadius(visitablePos(), target->visitablePos(), bonuses->totalValue());
+}
+
 bool CGHeroInstance::hasVisions(const CGObjectInstance * target, BonusSubtypeID subtype) const
 {
 	//VISIONS spell support
-	const int visionsMultiplier = valOfBonuses(BonusType::VISIONS, subtype);
+	if(hasRealmVisions(target, subtype))
+		return true;
+
+	const auto * spell = cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC) ? LIBRARY->spells()->getByName("core:visions") : nullptr;
+	auto selector = Selector::typeSubtype(BonusType::VISIONS, subtype);
+	if(spell && learnedRealmMagicLevel(spell->getId()) > 0)
+		selector = selector.And(Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(spell->getId())).Not());
+	const int visionsMultiplier = valOfBonuses(selector);
 
 	int visionsRange =  visionsMultiplier * getPrimSkillLevel(PrimarySkill::SPELL_POWER);
 
@@ -2073,6 +2158,7 @@ void CGHeroInstance::serializeCommonOptions(JsonSerializeFormat & handler)
 	}
 
 	handler.serializeIdArray("spellBook", spells);
+	handler.serializeIdMap("realmMagicLearned", realmMagicLearned);
 
 	if(handler.saving)
 	{

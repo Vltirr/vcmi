@@ -957,3 +957,7 @@ Example:
 	"showTerrain" : true
 }
 ```
+
+## Mana Alchemy adventure effect
+
+With Realm Magic enabled and a learned eligible Realm version, `"adventureEffect": { "type": "manaAlchemy" }` opens a selector for owned towns with a hall within `5 + Spell Power` tiles on the same plane. The effect grants `min(25, 5 + 2 * Spell Power)` percent of current hall gold production for three daily collections and prevents that player from casting the spell again for seven days. The percentage is fixed at casting; hall upgrades affect later collections. Town ownership changes remove the production effect. Cancelling selection spends no mana and starts no cooldown. Research, hero level and mana cost come from the Realm Magic catalog. The effect has no additional configurable parameters.

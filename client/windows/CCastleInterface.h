@@ -224,6 +224,7 @@ class CCastleInterface final : public CStatusbarWindow, public IGarrisonHolder, 
 	std::shared_ptr<CTextInputWithConfirm> title;
 	std::shared_ptr<CLabel> income;
 	std::shared_ptr<CAnimImage> icon;
+	std::shared_ptr<CIntObject> activeSpells;
 
 	std::shared_ptr<CPicture> panel;
 	std::shared_ptr<CResDataBar> resdatabar;
@@ -310,6 +311,7 @@ class CBuildWindow: public CStatusbarWindow
 	std::shared_ptr<CLabel> name;
 	std::shared_ptr<CTextBox> description;
 	std::shared_ptr<CTextBox> stateText;
+	std::shared_ptr<CTextBox> researchReward;
 	std::shared_ptr<CComponentBox> cost;
 
 	std::shared_ptr<CButton> buy;
@@ -420,6 +422,7 @@ class CMageGuildScreen : public CStatusbarWindow
 
 	std::shared_ptr<CPicture> window;
 	std::shared_ptr<LRClickableArea> archiveAccess;
+	std::shared_ptr<LRClickableArea> observatoryAccess;
 	std::shared_ptr<CButton> exit;
 	std::vector<std::shared_ptr<Scroll>> spells;
 	std::vector<std::shared_ptr<CAnimImage>> emptyScrolls;

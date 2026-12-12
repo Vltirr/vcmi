@@ -17,6 +17,7 @@
 
 class CSpell;
 class DimensionDoorEffect;
+namespace RealmMagic { class TravelAccessQuery; }
 
 namespace NK2AI
 {
@@ -89,7 +90,7 @@ public:
 
 private:
 	void scanTile(const int3 & tile);
-	void scanDimensionDoorTile(const CSpell * spell, const DimensionDoorEffect * effect, const int3 & tile);
+	void scanDimensionDoorTile(const CSpell * spell, const DimensionDoorEffect * effect, const int3 & tile, RealmMagic::TravelAccessQuery * access);
 	float getDimensionDoorStrategicScore(const int3 & tile) const;
 	bool hasNormalSameDayPath(const int3 & tile) const;
 	int getRemainingDimensionDoorCasts(const CSpell * spell) const;

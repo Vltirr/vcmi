@@ -245,17 +245,20 @@ void MapView::onCenteredTile(const int3 & tile)
 	controller->setViewCenter(tile);
 }
 
-void MapView::onCenteredObject(const CGObjectInstance * target)
+void MapView::onCenteredObject(const CGObjectInstance * target, int visibleLeft)
 {
-	controller->setViewCenter(target->getSightCenter());
+	const auto center = target->getSightCenter();
+	const auto tileSize = model->getSingleTileSize();
+	const int offset = std::clamp(visibleLeft - pos.x, 0, pos.w) / 2;
+	controller->setViewCenter(Point(center) * tileSize + tileSize / 2 - Point(offset, 0), center.z, offset);
 }
 
-void MapView::onViewSpellActivated(uint32_t tileSize, const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain)
+void MapView::onViewSpellActivated(uint32_t tileSize, const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain, const int3 & center, int64_t radius)
 {
 	controller->activateSpellViewContext();
 	controller->setTileSize(Point(tileSize, tileSize));
 	controller->setOverlayVisibility(objectPositions);
-	controller->setTerrainVisibility(showTerrain);
+	controller->setTerrainVisibility(showTerrain, center, radius);
 }
 
 void MapView::onViewWorldActivated(uint32_t tileSize)

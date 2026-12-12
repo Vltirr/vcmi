@@ -14,6 +14,8 @@
 #include "../../texts/CGeneralTextHandler.h"
 #include "../faction/CFaction.h"
 #include "../faction/CTown.h"
+#include "../../IGameSettings.h"
+#include "../../spells/RealmMagic.h"
 
 const std::map<std::string, CBuilding::EBuildMode> CBuilding::MODES =
 	{
@@ -40,7 +42,16 @@ std::string CBuilding::getNameTranslated() const
 
 std::string CBuilding::getDescriptionTranslated() const
 {
-	return LIBRARY->generaltexth->translate(getDescriptionTextID());
+	std::string description = LIBRARY->generaltexth->translate(getDescriptionTextID());
+	if(town && LIBRARY->engineSettings()->getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		if(const auto reward = RealmMagic::constructionReward(*town, bid))
+		{
+			auto text = MetaString::createFromTextID("vcmi.realmMagic.constructionReward");
+			text.replaceNumber(reward->amount);
+			text.replaceTextID(reward->highArcana ? "vcmi.realmMagic.highArcana" : "vcmi.realmMagic.arcaneKnowledge");
+			description += "\n\n" + text.toString(LIBRARY->generaltexth.get());
+		}
+	return description;
 }
 
 std::string CBuilding::getBaseTextID() const

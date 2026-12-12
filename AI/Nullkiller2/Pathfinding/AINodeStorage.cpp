@@ -25,6 +25,7 @@
 #include "../Engine/Nullkiller.h"
 #include "../AIGateway.h"
 #include "../Helpers/DimensionDoorUtils.h"
+#include "../../../lib/spells/RealmMagic.h"
 #include "Actions/DimensionDoorAction.h"
 #include "Actions/TownPortalAction.h"
 #include "Actions/WhirlpoolAction.h"
@@ -218,11 +219,20 @@ void AINodeStorage::clear()
 	actors.clear();
 	committedTiles.clear();
 	dimensionDoorCapabilities.clear();
+	travelAccessByHero.clear();
 	heroChainPass = EHeroChainPass::INITIAL;
 	heroChainTurn = 0;
 	heroChainMaxTurns = 1;
 	turnDistanceLimit[HeroRole::MAIN] = PathfinderSettings::MaxTurnDistanceLimit;;
 	turnDistanceLimit[HeroRole::SCOUT] = PathfinderSettings::MaxTurnDistanceLimit;;
+}
+
+RealmMagic::TravelAccessQuery & AINodeStorage::travelAccess(const CGHeroInstance * hero, const int3 & origin)
+{
+	auto & entry = travelAccessByHero[hero];
+	if(!entry)
+		entry = std::make_unique<RealmMagic::TravelAccessCache>(*aiNk->cc, *hero);
+	return entry->from(origin);
 }
 
 std::optional<AIPathNode *> AINodeStorage::getOrCreateNode(
@@ -300,6 +310,8 @@ std::vector<CGPathNode *> AINodeStorage::getInitialNodes()
 		initialNode->danger = 0;
 		initialNode->setCost(actor->initialTurn);
 		initialNode->action = EPathNodeAction::NORMAL;
+		if(actor->hero && actor->initialPosition == actor->hero->visitablePos() && actor->hero->realmMagicFlightOrigin)
+			initialNode->flightOrigin = *actor->hero->realmMagicFlightOrigin;
 
 		if(actor->isMovable)
 		{
@@ -389,6 +401,9 @@ void AINodeStorage::commit(
 	destination->armyLoss = source->armyLoss;
 	destination->manaCost = source->manaCost;
 	destination->dimensionDoorCasts = destination->turns == source->turns ? source->dimensionDoorCasts : 0;
+	destination->flightOrigin = destination->layer == EPathfindingLayer::AIR
+		? (source->flightOrigin.isValid() ? source->flightOrigin : source->coord)
+		: int3(-1);
 	destination->danger = source->danger;
 	destination->theNodeBefore = source->theNodeBefore;
 	destination->chainOther = nullptr;
@@ -1214,6 +1229,9 @@ std::optional<AINodeStorage::DimensionDoorSpellPlan> AINodeStorage::getDimension
 		: plannedSourceMoveLimit;
 	const int plannedDimensionDoorCasts = plannedSourceTurn == source.node->turns ? srcNode->dimensionDoorCasts : 0;
 	const int castsAlreadyPerformed = plannedSourceTurn == 0 ? capability.castsAlreadyPerformed : 0;
+	const bool realm = hero->castableRealmMagicLevel(capability.spell) > 0;
+	if(realm && source.node->layer != EPathfindingLayer::LAND)
+		return std::nullopt;
 
 	if(!AIPathfinding::hasDimensionDoorActionResources({
 		hero,
@@ -1221,7 +1239,7 @@ std::optional<AINodeStorage::DimensionDoorSpellPlan> AINodeStorage::getDimension
 		capability.manaCost,
 		srcNode->manaCost,
 		plannedSourceMoveRemains,
-		capability.effect->getMovementPointsRequired(),
+		realm ? 299 : capability.effect->getMovementPointsRequired(),
 		capability.castsLimit,
 		castsAlreadyPerformed,
 		plannedDimensionDoorCasts
@@ -1230,7 +1248,7 @@ std::optional<AINodeStorage::DimensionDoorSpellPlan> AINodeStorage::getDimension
 		return std::nullopt;
 	}
 
-	const int movementPointsTaken = std::min(plannedSourceMoveRemains, capability.effect->getMovementPointsTaken());
+	const int movementPointsTaken = std::min(plannedSourceMoveRemains, realm ? 300 : capability.effect->getMovementPointsTaken());
 	const float movementCost = static_cast<float>(movementPointsTaken) / plannedSourceMoveLimit;
 
 	DimensionDoorSpellPlan plan;
@@ -1254,10 +1272,15 @@ void AINodeStorage::calculateDimensionDoorTeleportationsForSpell(
 {
 	const auto * hero = srcNode->actor->hero;
 	const int3 mapSize = aiNk->cc->getMapSize();
-	const int minX = std::max(0, source.node->coord.x - plan.effect->getRangeX());
-	const int maxX = std::min(mapSize.x - 1, source.node->coord.x + plan.effect->getRangeX());
-	const int minY = std::max(0, source.node->coord.y - plan.effect->getRangeY());
-	const int maxY = std::min(mapSize.y - 1, source.node->coord.y + plan.effect->getRangeY());
+	const bool realm = hero->castableRealmMagicLevel(plan.spell) > 0;
+	const int radius = realm ? std::min(20, hero->getEffectPower(plan.spell)) : 0;
+	const int rangeX = realm ? radius : plan.effect->getRangeX();
+	const int rangeY = realm ? radius : plan.effect->getRangeY();
+	const int minX = std::max(0, source.node->coord.x - rangeX);
+	const int maxX = std::min(mapSize.x - 1, source.node->coord.x + rangeX);
+	const int minY = std::max(0, source.node->coord.y - rangeY);
+	const int maxY = std::min(mapSize.y - 1, source.node->coord.y + rangeY);
+	RealmMagic::TravelAccessQuery * access = nullptr;
 
 	for(int x = minX; x <= maxX; ++x)
 	{
@@ -1265,7 +1288,16 @@ void AINodeStorage::calculateDimensionDoorTeleportationsForSpell(
 		{
 			const int3 destination(x, y, source.node->coord.z);
 
-			if(!isDimensionDoorDestinationValid(source, hero, destination, plan))
+			if(destination == source.coord)
+				continue;
+			if(realm)
+			{
+				const auto * tile = aiNk->cc->getTileUnchecked(destination);
+				if(!tile || !tile->isLand() || tile->blocked() || aiNk->cc->isTileGuardedUnchecked(destination)
+					|| !RealmMagic::withinRadius(source.coord, destination, radius))
+					continue;
+			}
+			else if(!plan.effect->isValidTargetFrom(aiNk->cc.get(), hero, source.coord, destination))
 				continue;
 
 			auto landing = getDimensionDoorLandingInfo(srcNode, hero, destination);
@@ -1273,19 +1305,9 @@ void AINodeStorage::calculateDimensionDoorTeleportationsForSpell(
 			if(!landing.canLand)
 				continue;
 
-			addDimensionDoorTeleportation(neighbours, source, srcNode, destination, plan, landing);
+			addDimensionDoorTeleportation(neighbours, source, srcNode, destination, plan, landing, access);
 		}
 	}
-}
-
-bool AINodeStorage::isDimensionDoorDestinationValid(
-	const PathNodeInfo & source,
-	const CGHeroInstance * hero,
-	const int3 & destination,
-	const DimensionDoorSpellPlan & plan) const
-{
-	return destination != source.node->coord
-		&& plan.effect->isValidTargetFrom(aiNk->cc.get(), hero, source.node->coord, destination);
 }
 
 AINodeStorage::DimensionDoorLandingInfo AINodeStorage::getDimensionDoorLandingInfo(
@@ -1326,8 +1348,24 @@ void AINodeStorage::addDimensionDoorTeleportation(
 	const AIPathNode * srcNode,
 	const int3 & destination,
 	const DimensionDoorSpellPlan & plan,
-	const DimensionDoorLandingInfo & landing)
+	const DimensionDoorLandingInfo & landing,
+	RealmMagic::TravelAccessQuery *& access)
 {
+	for(const auto * existing : nodes.get(destination))
+		if(existing->actor == landing.destinationActor && existing->layer == source.node->layer
+			&& (existing->locked || existing->getCost() <= plan.destinationCost))
+			return;
+
+	const auto * hero = srcNode->actor->hero;
+	const bool realm = hero->castableRealmMagicLevel(plan.spell) > 0;
+	if(realm)
+	{
+		if(!access)
+			access = &travelAccess(hero, source.coord);
+		if(!access->isAllowed(destination))
+			return;
+	}
+
 	auto nodeOptional = getOrCreateNode(destination, source.node->layer, landing.destinationActor);
 	if(!nodeOptional)
 	{
@@ -1342,15 +1380,12 @@ void AINodeStorage::addDimensionDoorTeleportation(
 
 	AIPathNode * node = nodeOptional.value();
 
-	if(node->locked || node->getCost() <= plan.destinationCost)
-		return;
-
 	AIPathfinding::DimensionDoorActionParameters parameters;
 	parameters.usedSpell = plan.spell->id;
 	parameters.destination = destination;
 	parameters.manaCost = plan.manaCost;
-	parameters.movementPointsRequired = plan.effect->getMovementPointsRequired();
-	parameters.movementPointsTaken = plan.effect->getMovementPointsTaken();
+	parameters.movementPointsRequired = realm ? 299 : plan.effect->getMovementPointsRequired();
+	parameters.movementPointsTaken = realm ? 300 : plan.effect->getMovementPointsTaken();
 	parameters.plannedSourceTurn = plan.plannedSourceTurn;
 	parameters.plannedSourceMoveRemains = plan.plannedSourceMoveRemains;
 	parameters.plannedSourceMoveLimit = plan.plannedSourceMoveLimit;
@@ -1373,6 +1408,7 @@ struct TownPortalFinder
 	uint64_t movementNeeded;
 	SpellID spellID;
 	bool townSelectionAllowed;
+	int realmLevel;
 
 	TownPortalFinder(const ChainActor * actor, const std::vector<CGPathNode *> & initialNodes, const std::vector<const CGTownInstance *> & targetTowns, AINodeStorage * nodeStorage, SpellID spellID)
 		: initialNodes(initialNodes)
@@ -1384,13 +1420,15 @@ struct TownPortalFinder
 		, spellID(spellID)
 	{
 		auto townPortalEffect = townPortal->getAdventureMechanics().getEffectAs<TownPortalEffect>(hero);
-		movementNeeded = townPortalEffect->getMovementPointsRequired();
-		townSelectionAllowed = townPortalEffect->townSelectionAllowed();
+		realmLevel = hero->castableRealmMagicLevel(townPortal);
+		movementNeeded = realmLevel > 0 ? 300 : townPortalEffect->getMovementPointsRequired();
+		townSelectionAllowed = realmLevel > 0 ? realmLevel == 4 : townPortalEffect->townSelectionAllowed();
 	}
 
 	bool actorCanCastTownPortal()
 	{
-		return hero->canCastThisSpell(townPortal) && hero->mana >= hero->getSpellCost(townPortal);
+		return hero->canCastThisSpell(townPortal) && hero->mana >= hero->getSpellCost(townPortal)
+			&& (realmLevel == 0 || townPortal->getAdventureMechanics().getCastsAlreadyPerformed(hero) == 0);
 	}
 
 	CGPathNode * getBestInitialNodeForTownPortal(const CGTownInstance * targetTown)
@@ -1406,7 +1444,26 @@ struct TownPortalFinder
 				continue;
 			}
 
-			if(!townSelectionAllowed)
+			if(realmLevel > 0)
+			{
+				const auto power = hero->getEffectPower(townPortal);
+				const auto radius = realmLevel == 3 ? std::min(15, 5 + power) : std::min(30, 10 + power);
+				if(node->coord == targetTown->visitablePos() || !RealmMagic::withinRadius(node->coord, targetTown->visitablePos(), radius, 5))
+					continue;
+				if(realmLevel == 3)
+				{
+					const auto precedesTarget = [&](const CGTownInstance * town)
+					{
+						if(node->coord == town->visitablePos() || !RealmMagic::withinRadius(node->coord, town->visitablePos(), radius, 5))
+							return false;
+						const int distance = RealmMagic::comparePortalDistance(node->coord, town->visitablePos(), targetTown->visitablePos());
+						return distance < 0 || (distance == 0 && town->id < targetTown->id);
+					};
+					if(std::ranges::any_of(targetTowns, precedesTarget))
+						continue;
+				}
+			}
+			else if(!townSelectionAllowed)
 			{
 				const CGTownInstance * nearestTown = *vstd::minElementByFun(targetTowns, [&](const CGTownInstance * t) -> int
 				{

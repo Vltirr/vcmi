@@ -448,6 +448,7 @@ void CMapFormatJson::serializePlayerInfo(JsonSerializeFormat & handler)
 		}
 
 		serializeAllowedFactions(handler, info.allowedFactions);
+		handler.serializeIdMap("realmMagicResearch", info.realmMagicResearch);
 
 		HeaderDetail::ECanPlay canPlay = HeaderDetail::ECanPlay::NONE;
 

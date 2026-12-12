@@ -84,6 +84,13 @@ void ApplyGhNetPackVisitor::visitMoveHero(MoveHero & pack)
 	result = true;
 }
 
+void ApplyGhNetPackVisitor::visitPrepareRealmMagicFlight(PrepareRealmMagicFlight & pack)
+{
+	gh.throwIfWrongOwner(connection, &pack, pack.hid);
+	gh.throwIfPlayerNotActive(connection, &pack);
+	result = gh.prepareRealmMagicFlight(pack.hid, pack.landingTiles);
+}
+
 void ApplyGhNetPackVisitor::visitCastleTeleportHero(CastleTeleportHero & pack)
 {
 	gh.throwIfWrongOwner(connection, &pack, pack.hid);
@@ -154,6 +161,13 @@ void ApplyGhNetPackVisitor::visitSpellResearch(SpellResearch & pack)
 	gh.throwIfPlayerNotActive(connection, &pack);
 	
 	result = gh.spellResearch(pack.tid, pack.spellAtSlot, pack.accepted);
+}
+
+void ApplyGhNetPackVisitor::visitResearchRealmMagic(ResearchRealmMagic & pack)
+{
+	gh.throwIfWrongPlayer(connection, &pack);
+	gh.throwIfPlayerNotActive(connection, &pack);
+	result = gh.researchRealmMagic(pack.player, pack.spell, pack.level);
 }
 
 void ApplyGhNetPackVisitor::visitVisitTownBuilding(VisitTownBuilding & pack)

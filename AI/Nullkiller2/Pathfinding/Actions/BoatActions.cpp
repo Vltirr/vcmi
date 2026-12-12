@@ -18,6 +18,8 @@
 #include "../../../../lib/mapObjects/MapObjects.h"
 #include "../../../../lib/spells/CSpell.h"
 #include "BoatActions.h"
+#include "../../../../lib/spells/ISpellMechanics.h"
+#include "../../../../lib/spells/adventure/SummonBoatEffect.h"
 
 namespace NK2AI
 {
@@ -99,6 +101,17 @@ namespace AIPathfinding
 
 	void SummonBoatAction::execute(AIGateway * aiGw, const CGHeroInstance * hero) const
 	{
+		if(usesRealmBoat(hero))
+		{
+			const auto * effect = usedSpell.toSpell()->getAdventureMechanics().getEffectAs<SummonBoatEffect>(hero);
+			const auto & known = aiGw->nullkiller->memory->visitableObjs;
+			if(std::ranges::none_of(known, [&](const auto & id)
+			{
+				const auto * boat = dynamic_cast<const CGBoat *>(aiGw->cc->tryGetObj(id));
+				return boat && effect->isRealmBoatCandidate(*hero, hero->visitablePos(), *boat);
+			}))
+				throw cannotFulfillGoalException("No known boat can be summoned from this shore.");
+		}
 		Goals::AdventureSpellCast(hero, usedSpell).accept(aiGw);
 	}
 
@@ -136,7 +149,24 @@ namespace AIPathfinding
 			source->manaCost);
 #endif
 
-		return hero->mana >= source->manaCost + getManaCost(hero);
+		if(hero->mana < source->manaCost + getManaCost(hero))
+			return false;
+		if(!usesRealmBoat(hero))
+			return true;
+		if(source->coord != hero->visitablePos())
+			return false;
+		const auto * effect = usedSpell.toSpell()->getAdventureMechanics().getEffectAs<SummonBoatEffect>(hero);
+		return std::ranges::any_of(aiNk->memory->visitableObjs, [&](const auto & id)
+		{
+			const auto * boat = dynamic_cast<const CGBoat *>(aiNk->cc->tryGetObj(id));
+			return boat && effect->isRealmBoatCandidate(*hero, source->coord, *boat);
+		});
+	}
+
+	bool SummonBoatAction::usesRealmBoat(const CGHeroInstance * hero) const
+	{
+		const auto * spell = usedSpell.toSpell();
+		return spell->getJsonKey() == "core:summonBoat" && hero->castableRealmMagicLevel(spell) > 0;
 	}
 
 	std::string SummonBoatAction::toString() const
@@ -147,7 +177,7 @@ namespace AIPathfinding
 	int32_t SummonBoatAction::getManaCost(const CGHeroInstance * hero) const
 	{
 		// FIXME: this should be hero->getSpellCost, however currently queries to bonus system are too slow
-		return usedSpell.toSpell()->getCost(0);
+		return usesRealmBoat(hero) ? hero->getSpellCost(usedSpell.toSpell()) : usedSpell.toSpell()->getCost(0);
 	}
 }
 

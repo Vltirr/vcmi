@@ -269,6 +269,7 @@ class CTownItem : public CIntObject, public IGarrisonHolder
 	std::shared_ptr<CAnimImage> picture;
 	std::shared_ptr<CLabel> name;
 	std::shared_ptr<CLabel> income;
+	std::shared_ptr<CIntObject> activeSpells;
 	std::shared_ptr<CGarrisonInt> garr;
 
 	std::shared_ptr<HeroSlots> heroes;

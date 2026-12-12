@@ -23,6 +23,7 @@
 #include "../mapView/mapHandler.h"
 #include "../windows/CKingdomInterface.h"
 #include "../windows/CSpellWindow.h"
+#include "../windows/CRealmMagicWindow.h"
 #include "../windows/CMarketWindow.h"
 #include "../windows/GUIClasses.h"
 #include "../windows/InfoWindows.h"
@@ -135,6 +136,8 @@ std::vector<AdventureMapShortcutState> AdventureMapShortcuts::getShortcuts()
 		{ EShortcut::ADVENTURE_OPEN_WIKI,        optionInMapView(),      [this]() { this->showWiki(); } },
 		{ EShortcut::MAIN_MENU_LOBBY,            optionLobbyActive(),    [    ]() { ENGINE->user().onGlobalLobbyInterfaceActivated(); } }
 	};
+	if(GAME->interface() && GAME->interface()->cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		result.push_back({ EShortcut::ADVENTURE_REALM_MAGIC, optionInMapView(), []() { ENGINE->windows().createAndPushWindow<CRealmMagicWindow>(); } });
 	return result;
 }
 

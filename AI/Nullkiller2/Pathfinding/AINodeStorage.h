@@ -24,6 +24,7 @@ constexpr int NK2AI_GRAPH_TRACE_LEVEL = 0; // To actually enable graph visualiza
 
 class CSpell;
 class DimensionDoorEffect;
+namespace RealmMagic { class TravelAccessQuery; class TravelAccessCache; }
 struct TeamState;
 
 namespace NK2AI
@@ -57,6 +58,7 @@ struct AIPathNode : public CGPathNode
 	int16_t manaCost = 0;
 	DayFlags dayFlags = DayFlags::NONE;
 	uint8_t dimensionDoorCasts = 0;
+	int3 flightOrigin{-1};
 
 	void addSpecialAction(std::shared_ptr<const SpecialAction> action);
 
@@ -72,6 +74,7 @@ struct AIPathNode : public CGPathNode
 		chainOther = nullptr;
 		dayFlags = DayFlags::NONE;
 		dimensionDoorCasts = 0;
+		flightOrigin = int3(-1);
 		this->layer = layer;
 		accessible = accessibility;
 	}
@@ -223,6 +226,7 @@ public:
 	~AINodeStorage() override;
 
 	void initialize(const PathfinderOptions & options, const IGameInfoCallback & gameInfo) override;
+	RealmMagic::TravelAccessQuery & travelAccess(const CGHeroInstance * hero, const int3 & origin);
 
 	bool increaseHeroChainTurnLimit();
 	bool selectFirstActor();
@@ -411,6 +415,7 @@ private:
 	};
 
 	HeroMap<std::vector<DimensionDoorCapability>> dimensionDoorCapabilities;
+	HeroMap<std::unique_ptr<RealmMagic::TravelAccessCache>> travelAccessByHero;
 
 	const std::vector<DimensionDoorCapability> & getDimensionDoorCapabilities(const CGHeroInstance * hero);
 
@@ -444,12 +449,6 @@ private:
 		const AIPathNode * srcNode,
 		const DimensionDoorSpellPlan & plan);
 
-	bool isDimensionDoorDestinationValid(
-		const PathNodeInfo & source,
-		const CGHeroInstance * hero,
-		const int3 & destination,
-		const DimensionDoorSpellPlan & plan) const;
-
 	DimensionDoorLandingInfo getDimensionDoorLandingInfo(
 		const AIPathNode * srcNode,
 		const CGHeroInstance * hero,
@@ -461,7 +460,8 @@ private:
 		const AIPathNode * srcNode,
 		const int3 & destination,
 		const DimensionDoorSpellPlan & plan,
-		const DimensionDoorLandingInfo & landing);
+		const DimensionDoorLandingInfo & landing,
+		RealmMagic::TravelAccessQuery *& access);
 
 	template<class TVector>
 	void calculateTownPortal(

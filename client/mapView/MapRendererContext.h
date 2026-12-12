@@ -151,6 +151,9 @@ class MapRendererSpellViewContext : public MapRendererWorldViewContext
 public:
 	std::vector<ObjectPosInfo> additionalOverlayIcons;
 	bool showAllTerrain = false;
+	int3 terrainCenter;
+	int64_t terrainRadius = -1;
+	bool showSpellRange(const int3 & coordinates) const override;
 
 	explicit MapRendererSpellViewContext(const MapRendererContextState & viewState);
 

@@ -24,6 +24,7 @@ namespace AIPathfinding
 		std::shared_ptr<AINodeStorage> nodeStorage;
 		bool allowBypassObjects;
 		CCallback & cc;
+		const spells::Spell * realmFly;
 
 	public:
 		AIMovementToDestinationRule(const std::shared_ptr<AINodeStorage> & nodeStorage, bool allowBypassObjects, CCallback & cc);

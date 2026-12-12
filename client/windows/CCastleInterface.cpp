@@ -13,6 +13,7 @@
 #include "CHeroWindow.h"
 #include "CMarketWindow.h"
 #include "CSpellWindow.h"
+#include "CRealmMagicWindow.h"
 #include "InfoWindows.h"
 #include "GUIClasses.h"
 #include "QuickRecruitmentWindow.h"
@@ -66,10 +67,269 @@
 #include "../../lib/mapObjects/TownBuildingInstance.h"
 #include "../../lib/modding/IdentifierResolver.h"
 #include "../../lib/spells/CSpell.h"
+#include "../../lib/spells/RealmMagic.h"
 #include "wiki/WikiWindow.h"
 
 namespace
 {
+class RealmObservatoryAccess : public LRClickableArea
+{
+	std::shared_ptr<IImage> landscape;
+	std::shared_ptr<CanvasImage> highlight;
+	struct LightPixel
+	{
+		size_t offset;
+		float phase;
+		float distance;
+	};
+	std::vector<LightPixel> lightPixels;
+	std::vector<uint8_t> lightBuffer;
+	struct ParticleTrack
+	{
+		Point origin;
+		float outwardX;
+		float outwardY;
+		float phase;
+	};
+	std::vector<ParticleTrack> particleTracks;
+	uint32_t elapsed = 0;
+	uint32_t sinceFrame = 0;
+	const std::string help = LIBRARY->generaltexth->translate("vcmi.realmMagic.title");
+	bool highlighted = false;
+	static constexpr uint32_t cycle = 24000;
+	static constexpr int radius = 22;
+	static constexpr float particleStart = 2.0f;
+	static constexpr float particleTravel = 21.0f;
+	static constexpr Point padding()
+	{
+		return Point(radius + 3, radius + 3);
+	}
+
+	void drawParticlesToBuffer()
+	{
+		constexpr uint32_t lifetime = 1600;
+		constexpr uint32_t particlesPerTrack = 3;
+		const int width = pos.w + 2 * padding().x;
+		for(size_t i = 0; i < particleTracks.size(); ++i)
+		{
+			const auto & track = particleTracks[i];
+			const uint32_t stagger = static_cast<uint32_t>(i) * 197;
+			for(uint32_t particle = 0; particle < particlesPerTrack; ++particle)
+			{
+				const auto age = (elapsed + stagger + particle * lifetime / particlesPerTrack) % lifetime;
+				const float progress = static_cast<float>(age) / lifetime;
+				const float distance = particleStart + particleTravel * progress;
+				const float opacity = 148.0f * std::min(progress * 7.0f, 1.0f) * (1.0f - progress);
+				const float x = track.origin.x + padding().x + track.outwardX * distance;
+				const float y = track.origin.y + padding().y + track.outwardY * distance;
+				const int baseX = static_cast<int>(x);
+				const int baseY = static_cast<int>(y);
+				const float fractionX = x - baseX;
+				const float fractionY = y - baseY;
+				// Split the point across adjacent pixels to keep slow movement smooth at native size.
+				for(int dy = 0; dy < 2; ++dy)
+					for(int dx = 0; dx < 2; ++dx)
+					{
+						const float alpha = opacity * (dx ? fractionX : 1.0f - fractionX) * (dy ? fractionY : 1.0f - fractionY);
+						if(alpha < 1.0f)
+							continue;
+						auto * rgba = &lightBuffer[4 * (static_cast<size_t>(baseY + dy) * width + baseX + dx)];
+						const float previous = rgba[3] * (1.0f - alpha / 255.0f);
+						const float combined = alpha + previous;
+						rgba[0] = 255;
+						rgba[1] = static_cast<uint8_t>((rgba[1] * previous + 234.0f * alpha) / combined);
+						rgba[2] = static_cast<uint8_t>((rgba[2] * previous + 169.0f * alpha) / combined);
+						rgba[3] = static_cast<uint8_t>(combined);
+					}
+			}
+		}
+	}
+
+	void updateLight()
+	{
+		const float time = static_cast<float>(elapsed) / cycle * 2.0f * std::acos(-1.0f);
+		std::array<float, 16> noise;
+		for(size_t i = 0; i < noise.size(); ++i)
+		{
+			// Adjacent regions have independent phases and blend across the closed rim.
+			const float seed = static_cast<float>(i);
+			const float slow = std::sin(time * static_cast<float>(4 + i % 3) + seed * 2.39996f);
+			const float detail = std::sin(time * static_cast<float>(7 + i % 5) + seed * 1.61803f);
+			noise[i] = 0.5f + 0.36f * slow + 0.14f * detail;
+		}
+		std::fill(lightBuffer.begin(), lightBuffer.end(), 0);
+		for(const auto & pixel : lightPixels)
+		{
+			const float index = pixel.phase * noise.size();
+			const auto band = static_cast<size_t>(index);
+			const float fraction = index - static_cast<float>(band);
+			const float blend = fraction * fraction * (3.0f - 2.0f * fraction);
+			const float variation = std::lerp(noise[band % noise.size()], noise[(band + 1) % noise.size()], blend);
+			const float reach = 0.72f + 0.28f * variation;
+			const float falloff = std::max(0.0f, 1.0f - pixel.distance / reach);
+			auto * rgba = &lightBuffer[pixel.offset];
+			rgba[0] = 255;
+			rgba[1] = static_cast<uint8_t>(173 + 45 * variation);
+			rgba[2] = static_cast<uint8_t>(65 + 56 * variation);
+			rgba[3] = static_cast<uint8_t>(pixel.distance == 0 ? 215 + 40 * variation
+				: (188 + 64 * variation) * falloff * (0.3f + 0.7f * falloff));
+		}
+		drawParticlesToBuffer();
+		highlight->writePixelsRGBA(lightBuffer);
+	}
+
+public:
+	RealmObservatoryAccess(const Point & position, const std::shared_ptr<IImage> & image, const std::function<void()> & onClick)
+		: LRClickableArea(Rect(position, image->dimensions()), onClick), landscape(image)
+	{
+		addUsedEvents(HOVER | TIME);
+		setRedrawParent(true);
+		const auto size = pos.dimensions() + padding() * 2;
+		highlight = std::make_shared<CanvasImage>(size);
+		lightBuffer.resize(static_cast<size_t>(size.x) * size.y * 4);
+		const auto indexOf = [&](const Point & point)
+		{
+			const auto p = point + padding();
+			return static_cast<size_t>(p.y) * size.x + p.x;
+		};
+		struct NearestRim
+		{
+			int distanceSquared = radius * radius;
+			float phase = 0.0f;
+		};
+		std::vector<NearestRim> nearest(lightBuffer.size() / 4);
+		const auto opaque = [&](const Point & point)
+		{
+			return point.x >= 0 && point.y >= 0 && point.x < pos.w && point.y < pos.h
+				&& !landscape->isTransparent(point);
+		};
+		int leftmost = pos.w;
+		int bottom = -1;
+		for(int y = 0; y < pos.h; ++y)
+			for(int x = 0; x < pos.w; ++x)
+				if(opaque(Point(x, y)))
+				{
+					leftmost = std::min(leftmost, x);
+					bottom = y;
+				}
+
+		const auto outsideWindow = [&](const Point & point)
+		{
+			// Leave the telescope cutout clear.
+			return !opaque(point) && !(point.x >= leftmost && point.x < pos.w / 2 && point.y >= pos.h / 2 && point.y <= bottom);
+		};
+		std::vector<ParticleTrack> candidates;
+		for(int y = 0; y < pos.h; ++y)
+		{
+			int left = 0;
+			while(left < pos.w && !opaque(Point(left, y)))
+				++left;
+			int right = pos.w - 1;
+			while(right > left && !opaque(Point(right, y)))
+				--right;
+			for(int x = left; x <= right; ++x)
+			{
+				const Point point(x, y);
+				if(!opaque(point))
+					continue;
+				// The telescope cuts into the lower left corner of the landscape mask.
+				const bool arch = y < pos.h / 2 && (x == left || !opaque(point - Point(0, 1)));
+				if(!arch && x != right && !(x == left && left <= leftmost + 1) && y != bottom)
+					continue;
+				const double angle = std::atan2(2.0 * x / pos.w - 1.0, 1.0 - 2.0 * y / pos.h);
+				const auto phase = static_cast<float>(angle / (2.0 * std::acos(-1.0)) + 0.5);
+				nearest[indexOf(point)] = {0, phase};
+				Point outward;
+				for(int dy = -4; dy <= 4; ++dy)
+					for(int dx = -4; dx <= 4; ++dx)
+						if(opaque(point + Point(dx, dy)))
+							outward -= Point(dx, dy);
+				const float length = std::hypot(static_cast<float>(outward.x), static_cast<float>(outward.y));
+				if(length > 0.0f)
+				{
+					const float nx = outward.x / length;
+					const float ny = outward.y / length;
+					bool clear = true;
+					for(float distance = particleStart; clear && distance <= particleStart + particleTravel; distance += 0.5f)
+					{
+						const auto sample = point + Point(static_cast<int>(std::floor(nx * distance)), static_cast<int>(std::floor(ny * distance)));
+						clear = outsideWindow(sample) && outsideWindow(sample + Point(1, 0))
+							&& outsideWindow(sample + Point(0, 1)) && outsideWindow(sample + Point(1, 1));
+					}
+					if(clear)
+						candidates.push_back({point, nx, ny, phase});
+				}
+				for(int dy = -radius; dy <= radius; ++dy)
+					for(int dx = -radius; dx <= radius; ++dx)
+					{
+						const auto outside = point + Point(dx, dy);
+						const int distanceSquared = dx * dx + dy * dy;
+						if(distanceSquared >= radius * radius || !outsideWindow(outside))
+							continue;
+						auto & sample = nearest[indexOf(outside)];
+						if(distanceSquared < sample.distanceSquared)
+							sample = {distanceSquared, phase};
+					}
+			}
+		}
+		std::sort(candidates.begin(), candidates.end(), [](const auto & a, const auto & b) { return a.phase < b.phase; });
+		for(size_t i = 3; i < candidates.size(); i += 7)
+			particleTracks.push_back(candidates[i]);
+		for(size_t i = 0; i < nearest.size(); ++i)
+		{
+			const auto & sample = nearest[i];
+			if(sample.distanceSquared == radius * radius)
+				continue;
+			const float distance = std::sqrt(static_cast<float>(sample.distanceSquared)) / radius;
+			lightPixels.push_back({4 * i, sample.phase, distance});
+		}
+	}
+
+	bool receiveEvent(const Point & position, int eventType) const override
+	{
+		return CIntObject::receiveEvent(position, eventType) && !landscape->isTransparent(position - pos.topLeft());
+	}
+
+	void hover(bool on) override
+	{
+		highlighted = on;
+		elapsed = 0;
+		sinceFrame = 0;
+		if(on)
+		{
+			updateLight();
+			ENGINE->statusbar()->write(help);
+		}
+		else
+			ENGINE->statusbar()->clearIfMatching(help);
+		redraw();
+	}
+
+	void tick(uint32_t msPassed) override
+	{
+		if(!highlighted)
+			return;
+		elapsed = (elapsed + msPassed) % cycle;
+		sinceFrame += msPassed;
+		if(sinceFrame >= 32)
+		{
+			sinceFrame %= 32;
+			updateLight();
+			redraw();
+		}
+	}
+
+	void showAll(Canvas & to) override
+	{
+		if(highlighted)
+			to.draw(highlight, pos.topLeft() - padding());
+	}
+
+	void show(Canvas &) override
+	{
+	}
+};
+
 class ArcaneArchiveAccess : public LRClickableArea
 {
 	const std::vector<Point> outline = {{1, 8}, {16, 1}, {58, 1}, {58, 34}, {53, 40}, {24, 40}, {21, 62}, {17, 56}, {12, 62}, {12, 40}, {1, 40}};
@@ -1827,8 +2087,10 @@ void CCastleInterface::recreateIcons()
 	fastMarket = std::make_shared<LRClickableArea>(Rect(163, 410, 64, 42), [this]() { builds->enterAnyMarket(); });
 	{
 		const std::string factionKey = town->getTown()->faction->getJsonKey();
-		fastWiki = std::make_shared<LRClickableArea>(Rect(15, 387, 58, 64), [factionKey]()
+		fastWiki = std::make_shared<LRClickableArea>(Rect(15, 387, 58, 64), [this, factionKey]()
 		{
+			if(activeSpells && activeSpells->pos.isInside(ENGINE->getCursorPosition()))
+				return;
 			ENGINE->windows().createAndPushWindow<WikiWindow>(
 				WikiWindow::Style::BROWN,
 				WikiEntryKey{WikiCategory::TOWN, factionKey});
@@ -1851,6 +2113,10 @@ void CCastleInterface::recreateIcons()
 
 	for(size_t i=0; i<4; i++)
 		creainfo.push_back(std::make_shared<CCreaInfo>(Point(14 + 55 * (int)i, 507), town, (int)i + 4, compactCreatureInfo, useAvailableCreaturesForLabel));
+
+	activeSpells = CRealmMagicWindow::townActiveSpellsIcon(Point(55, 387), town);
+	if(activeSpells)
+		moveChildForeground(activeSpells.get());
 }
 
 void CCastleInterface::keyPressed(EShortcut key)
@@ -2088,8 +2354,32 @@ CBuildWindow::CBuildWindow(const CGTownInstance *Town, const CBuilding * Buildin
 	nameString.replaceTextID(building->getNameTextID());
 
 	name = std::make_shared<CLabel>(197, 30, FONT_MEDIUM, ETextAlignment::CENTER, Colors::WHITE, nameString.toString(&GAME->translator()));
-	description = std::make_shared<CTextBox>(building->getDescriptionTranslated(), Rect(33, 135, 329, 67), 0, FONT_MEDIUM, ETextAlignment::CENTER);
+	const auto reward = GAME->interface()->cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+		? RealmMagic::constructionReward(*town->getTown(), building->bid) : std::nullopt;
+	const Rect descriptionArea(33, reward ? 132 : 135, 329, reward ? 47 : 67);
+	description = std::make_shared<CTextBox>(LIBRARY->generaltexth->translate(building->getDescriptionTextID()), descriptionArea, 0, FONT_MEDIUM, ETextAlignment::CENTER);
+	if(description->slider)
+		description = std::make_shared<CTextBox>(LIBRARY->generaltexth->translate(building->getDescriptionTextID()), descriptionArea, 0, FONT_SMALL, ETextAlignment::CENTER);
 	stateText = std::make_shared<CTextBox>(getTextForState(state), Rect(33, 216, 329, 67), 0, FONT_SMALL, ETextAlignment::CENTER);
+	if(reward)
+	{
+		auto text = MetaString::createFromTextID("vcmi.realmMagic.constructionRewardCompact");
+		text.replaceNumber(reward->amount);
+		text.replaceRawString(reward->highArcana ? "HA" : "AK");
+		researchReward = std::make_shared<CTextBox>(text.toString(&GAME->translator()), Rect(33, 180, 329, 22), 0, FONT_SMALL, ETextAlignment::CENTER);
+		const int descriptionHeight = description->label->textSize.y;
+		const int rewardHeight = researchReward->label->textSize.y;
+		constexpr int paragraphGap = 2;
+		const int combinedHeight = descriptionHeight + paragraphGap + rewardHeight;
+		if(!description->slider && !researchReward->slider && combinedHeight <= 70)
+		{
+			const int top = 132 + (70 - combinedHeight) / 2;
+			description->resize(Point(329, descriptionHeight));
+			description->moveTo(pos.topLeft() + Point(33, top));
+			researchReward->resize(Point(329, rewardHeight));
+			researchReward->moveTo(pos.topLeft() + Point(33, top + descriptionHeight + paragraphGap));
+		}
+	}
 
 	//Create components for all required resources
 	std::vector<std::shared_ptr<CComponent>> components;
@@ -2449,6 +2739,18 @@ CMageGuildScreen::CMageGuildScreen(CCastleInterface * owner, const ImagePath & i
 	exit = std::make_shared<CButton>(Point(748, 556), AnimationPath::builtin("TPMAGE1.DEF"), CButton::tooltip(LIBRARY->generaltexth->allTexts[593]), [&](){ close(); }, EShortcut::GLOBAL_RETURN);
 
 	updateSpells(townId);
+	if(owner->town->getOwner() == GAME->interface()->playerID
+		&& GAME->interface()->cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+	{
+		observatoryAccess = std::make_shared<RealmObservatoryAccess>(windowPosition, window->getSurface(), [this]()
+		{
+			const auto * town = GAME->interface()->cb->getTown(townId);
+			if(!town || town->getOwner() != GAME->interface()->playerID)
+				return;
+			ENGINE->sound().playSound(soundBase::button);
+			ENGINE->windows().createAndPushWindow<CRealmMagicWindow>();
+		});
+	}
 	if(owner->town->getOwner() == GAME->interface()->playerID
 		&& GAME->interface()->cb->getSettings().getBoolean(EGameSettings::TOWNS_SHARED_MAGE_GUILDS))
 	{

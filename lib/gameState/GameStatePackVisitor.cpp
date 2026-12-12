@@ -33,6 +33,30 @@
 #include "../mapping/CMap.h"
 #include "../networkPacks/StackLocation.h"
 #include "../spells/CSpell.h"
+#include "../spells/RealmMagic.h"
+
+std::optional<RealmMagic::ConstructionReward> RealmMagic::constructionReward(const CTown & town, BuildingID building)
+{
+	static constexpr std::array<int, 5> guildRewards{20, 40, 80, 25, 50};
+	static constexpr std::array<int, 5> dwellingRewards{20, 40, 80, 15, 35};
+	constexpr int maxGuildLevel = guildRewards.size();
+	if(building >= BuildingID::MAGES_GUILD_1 && building <= BuildingID::MAGES_GUILD_5)
+	{
+		const int level = building.getMagesGuildLevel();
+		return ConstructionReward{guildRewards.at(level - 1), level >= 4};
+	}
+
+	if(!building.isDwelling() || BuildingID::getUpgradeNoFromDwelling(building) != 0)
+		return std::nullopt;
+
+	const int guildLimit = std::min<int>(town.mageLevel, maxGuildLevel);
+	const int creatureLevels = static_cast<int>(town.creatures.size());
+	const int level = maxGuildLevel - (creatureLevels - 1 - BuildingID::getLevelIndexFromDwelling(building));
+	if(level <= guildLimit || level > maxGuildLevel)
+		return std::nullopt;
+
+	return ConstructionReward{dwellingRewards.at(level - 1), level >= 4};
+}
 
 void GameStatePackVisitor::updateMoraleOnTroopMixingBonusChange(CBonusSystemNode * node, const Bonus & bonus)
 {
@@ -84,6 +108,14 @@ void GameStatePackVisitor::visitSetResources(SetResources & pack)
 	//server is responsible to check if player can afford deal
 	//but events on server side are allowed to take more than player have
 	gs.getPlayerState(pack.player)->resources.removeNegative();
+}
+
+void GameStatePackVisitor::visitSetRealmMagicResearch(SetRealmMagicResearch & pack)
+{
+	auto & player = *gs.getPlayerState(pack.player);
+	player.arcaneKnowledge = pack.arcaneKnowledge;
+	player.highArcana = pack.highArcana;
+	player.realmMagicResearch[pack.spell] = pack.level;
 }
 
 void GameStatePackVisitor::visitSetPrimarySkill(SetPrimarySkill & pack)
@@ -209,6 +241,9 @@ void GameStatePackVisitor::visitChangeSpells(ChangeSpells & pack)
 	else
 		for(const auto & sid : pack.spells)
 			hero->removeSpellFromSpellbook(sid);
+
+	for(const auto & [spell, version] : pack.realmMagicVersions)
+		hero->learnRealmMagicVersion(spell, version);
 }
 
 void GameStatePackVisitor::visitSetResearchedSpells(SetResearchedSpells & pack)
@@ -614,8 +649,24 @@ void GameStatePackVisitor::visitTryMoveHero(TryMoveHero & pack)
 		h->setBoat(nullptr);
 	}
 
+	if(pack.start == pack.end && pack.result == TryMoveHero::SUCCESS && !pack.realmMagicOverflight)
+	{
+		h->realmMagicFlightOrigin.reset();
+		h->realmMagicFlightCrossedWater = false;
+	}
 	if(pack.start != pack.end && (pack.result == TryMoveHero::SUCCESS || pack.result == TryMoveHero::TELEPORTATION || pack.result == TryMoveHero::EMBARK || pack.result == TryMoveHero::DISEMBARK))
 	{
+		if(pack.realmMagicOverflight)
+		{
+			if(!h->realmMagicFlightOrigin)
+				h->realmMagicFlightOrigin = h->visitablePos();
+			h->realmMagicFlightCrossedWater |= destTile.isWater();
+		}
+		else
+		{
+			h->realmMagicFlightOrigin.reset();
+			h->realmMagicFlightCrossedWater = false;
+		}
 		gs.getMap().hideObject(h);
 		h->setAnchorPos(pack.end);
 		if(auto * b = h->getBoat())
@@ -635,10 +686,16 @@ void GameStatePackVisitor::visitTryMoveHero(TryMoveHero & pack)
 void GameStatePackVisitor::visitNewStructures(NewStructures & pack)
 {
 	CGTownInstance *t = gs.getTown(pack.tid);
+	auto * realmMagicPlayer = gs.getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+		? gs.tryGetPlayerState(t->getOwner())
+		: nullptr;
 
 	for(const auto & id : pack.bid)
 	{
 		assert(t->getTown()->buildings.at(id) != nullptr);
+		if(realmMagicPlayer && !t->hasBuilt(id))
+			if(const auto reward = RealmMagic::constructionReward(*t->getTown(), id))
+				(reward->highArcana ? realmMagicPlayer->highArcana : realmMagicPlayer->arcaneKnowledge) += reward->amount;
 		t->addBuilding(id);
 	}
 	t->updateAppearance();
@@ -680,9 +737,9 @@ void GameStatePackVisitor::visitSetHeroesInTown(SetHeroesInTown & pack)
 		t->setGarrisonedHero(nullptr);
 	if(newGarrisonComesFromVisiting)
 		t->setVisitingHero(nullptr);
-	if(!newGarrisonComesFromVisiting || v)
+	if((!newGarrisonComesFromVisiting || v) && t->getVisitingHero() != v)
 		t->setVisitingHero(v);
-	if(!newVisitorComesFromGarrison || g)
+	if((!newVisitorComesFromGarrison || g) && t->getGarrisonHero() != g)
 		t->setGarrisonedHero(g);
 
 	if(v)
@@ -1233,6 +1290,12 @@ void GameStatePackVisitor::visitNewTurn(NewTurn & pack)
 
 	for(auto & movePack : pack.heroesMovement)
 		movePack.visit(*this);
+	if(gs.getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		for(auto * hero : gs.getMap().getObjects<CGHeroInstance>())
+		{
+			hero->realmMagicFlightOrigin.reset();
+			hero->realmMagicFlightCrossedWater = false;
+		}
 
 	gs.heroesPool->onNewDay();
 
@@ -1323,6 +1386,8 @@ void GameStatePackVisitor::visitSetObjectProperty(SetObjectProperty & pack)
 			assert(t);
 
 			PlayerColor oldOwner = t->tempOwner;
+			if(oldOwner != pack.identifier.as<PlayerColor>())
+				t->removeBonuses(Selector::type()(BonusType::TOWN_HALL_INCOME_PERCENT).And(Selector::sourceType()(BonusSource::SPELL_EFFECT)));
 			if(oldOwner.isValidPlayer())
 			{
 				auto * state = gs.getPlayerState(oldOwner);
@@ -1735,8 +1800,15 @@ void GameStatePackVisitor::visitPlayerCheated(PlayerCheated & pack)
 
 void GameStatePackVisitor::visitPlayerStartsTurn(PlayerStartsTurn & pack)
 {
-	//assert(gs.actingPlayers.count(player) == 0);//Legal - may happen after loading of deserialized map state
-	gs.actingPlayers.insert(pack.player);
+	const bool startsNewTurn = gs.actingPlayers.insert(pack.player).second;
+	if(startsNewTurn && gs.getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+	{
+		const SpellID disguise(SpellID::decode("core:disguise"));
+		const auto disguiseUntilTurn = Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(disguise))
+			.And(Selector::type()(BonusType::DISGUISED)).And(Bonus::NDays);
+		for(auto * hero : gs.getPlayerState(pack.player)->getHeroes())
+			hero->removeBonuses(disguiseUntilTurn);
+	}
 }
 
 void GameStatePackVisitor::visitPlayerEndsTurn(PlayerEndsTurn & pack)

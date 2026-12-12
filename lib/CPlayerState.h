@@ -59,6 +59,9 @@ public:
 	bool human = false; //true if human controlled player, false for AI
 	TeamID team;
 	TResources resources;
+	int64_t arcaneKnowledge = 0;
+	int64_t highArcana = 0;
+	std::map<SpellID, int> realmMagicResearch;
 
 	/// list of objects that were "destroyed" by player, either via simple pick-up (e.g. resources) or defeated heroes or wandering monsters
 	std::set<ObjectInstanceID> destroyedObjects;
@@ -142,6 +145,12 @@ public:
 		h & destroyedObjects;
 		if(h.hasFeature(Handler::Version::CONTROL_LOSS_TRACKING))
 			h & everControlledObjects;
+		if(h.hasFeature(Handler::Version::REALM_MAGIC_RESEARCH))
+		{
+			h & arcaneKnowledge;
+			h & highArcana;
+			h & realmMagicResearch;
+		}
 	}
 
 	private:

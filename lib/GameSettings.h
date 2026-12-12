@@ -70,7 +70,7 @@ public:
 				overrides["spells"]["learnNowCastLater"].Bool() = h.hasFeature(Handler::Version::BATTLE_FOCUS);
 			else if(!overrides["spells"]["learnNowCastLater"].isBool())
 				throw std::runtime_error("Invalid saved game setting spells.learnNowCastLater: expected boolean");
-			for(const auto & path : {std::pair{"towns", "sharedMageGuilds"}, std::pair{"spells", "arcaneArchivePersonal"}})
+			for(const auto & path : {std::pair{"towns", "sharedMageGuilds"}, std::pair{"spells", "arcaneArchivePersonal"}, std::pair{"spells", "realmMagic"}})
 			{
 				auto & value = overrides[path.first][path.second];
 				if(value.isNull())
@@ -78,6 +78,9 @@ public:
 				else if(!value.isBool())
 					throw std::runtime_error(std::string("Invalid saved game setting ") + path.first + "." + path.second + ": expected boolean");
 			}
+			const auto & realmCatalog = overrides["spells"]["realmMagicCatalog"];
+			if(!realmCatalog.isNull() && !realmCatalog.isStruct())
+				throw std::runtime_error("Invalid saved game setting spells.realmMagicCatalog: expected object");
 			if(overrides["combat"]["trivialStackRetaliation"].isNull())
 				overrides["combat"]["trivialStackRetaliation"]["enabled"].Bool() = false;
 			else

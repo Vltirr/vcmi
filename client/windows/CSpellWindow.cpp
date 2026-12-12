@@ -8,6 +8,7 @@
  *
  */
 #include "StdInc.h"
+#include "../RealmMagicAppearance.h"
 #include "CSpellWindow.h"
 
 #include "../../lib/ScopeGuard.h"
@@ -48,7 +49,9 @@
 #include "../../lib/CConfigHandler.h"
 #include "../../lib/GameConstants.h"
 #include "../../lib/IGameSettings.h"
+#include "../../lib/spells/RealmMagic.h"
 #include "../../lib/GameLibrary.h"
+#include "../../lib/CPlayerState.h"
 #include "../../lib/filesystem/Filesystem.h"
 #include "../../lib/battle/CPlayerBattleCallback.h"
 #include "../../lib/callback/CCallback.h"
@@ -1277,8 +1280,15 @@ CSpellWindow::CSpellWindow(const CGHeroInstance * _myHero, CPlayerInterface * _m
 	int yStart = 93;
 	int yEnd = yStart + (std::min(customSchoolCount, isBigSpellbook ? MAX_CUSTOM_SPELL_SCHOOLS_BIG : MAX_CUSTOM_SPELL_SCHOOLS) - 1) * 62;
 	int denom = std::max(customSchoolCount - 1, 1);
+	const RealmMagicAppearance realmAppearance;
 	for(int i = 0; i < customSchoolCount; i++)
-		schoolTabCustom.push_back(std::make_shared<CAnimImage>(LIBRARY->spellSchoolHandler->getById(customSpellSchools[i])->getSchoolBookmarkPath(), i == 0 ? 0 : 1, 0, isBigSpellbook ? 0 : 15, yStart + ((yEnd - yStart) * i) / denom));
+	{
+		const auto * school = LIBRARY->spellSchoolHandler->getById(customSpellSchools[i]);
+		auto bookmark = school->getSchoolBookmarkPath();
+		if(school->getModScope() == "further-horizons.magic.realm-magic" && school->getJsonKey() == "realmMagic")
+			bookmark = AnimationPath::builtin(realmAppearance.icon("schoolBookmark", bookmark.getOriginalName()));
+		schoolTabCustom.push_back(std::make_shared<CAnimImage>(bookmark, i == 0 ? 0 : 1, 0, isBigSpellbook ? 0 : 15, yStart + ((yEnd - yStart) * i) / denom));
+	}
 	const int favoriteInset = favorites ? (isBigSpellbook ? 15 : 8) : 0;
 	const int leftSpellColumn = 117 + offL + favoriteInset;
 	// The ribbon reaches past the first spell column.
@@ -1339,6 +1349,7 @@ CSpellWindow::CSpellWindow(const CGHeroInstance * _myHero, CPlayerInterface * _m
 			area->setSchoolAction(school);
 		}
 		interactiveAreas.push_back(area);
+		return area;
 	};
 	addSchoolArea(SpellSchool::AIR, schoolRect, 454);
 	addSchoolArea(SpellSchool::EARTH, schoolRect + Point(0, 57), 457);
@@ -1347,8 +1358,8 @@ CSpellWindow::CSpellWindow(const CGHeroInstance * _myHero, CPlayerInterface * _m
 	addSchoolArea(SpellSchool::ANY, schoolRect + Point(0, 236), 458);
 	const int iaHeight = customSchoolCount > 1 ? std::min((yEnd - yStart) / denom, 60) : 60;
 	for(int i = 0; i < customSchoolCount; ++i)
-		addSchoolArea(customSpellSchools[i], Rect(schoolTabCustom[i]->pos.topLeft(), Point(80, iaHeight)),
-			LIBRARY->spellSchoolHandler->getById(customSpellSchools[i])->getNameTextID());
+		customSchoolAreas.push_back(addSchoolArea(customSpellSchools[i], Rect(schoolTabCustom[i]->pos.topLeft(), Point(80, iaHeight)),
+			LIBRARY->spellSchoolHandler->getById(customSpellSchools[i])->getNameTextID()));
 
 	// Keep the ribbon's hit area stable until the page-turn click is released.
 	leftCornerArea = std::make_shared<InteractiveArea>(leftCorner->pos, std::bind(&CSpellWindow::fLcornerb, this), 450, this, enhancedLayout);
@@ -1426,11 +1437,104 @@ bool CSpellWindow::isSpellUnavailable(const CSpell * spell) const
 {
 	if(!myHero || (archiveOwner && !personalArchive))
 		return false;
-	return !myHero->canCastThisSpell(spell) || myInt->cb->getSpellCost(spell, myHero) > myHero->mana;
+	return !myHero->canCastThisSpell(spell) || !spellTemporaryBlockReason(spell).empty();
 }
 
-bool CSpellWindow::isSpellBlockedByWisdom(const CSpell * spell) const
+std::string CSpellWindow::spellTemporaryBlockReason(const CSpell * spell) const
 {
+	if(!myHero || (archiveOwner && !personalArchive) || onSpellSelect || isSpellBlockedByWisdom(spell))
+		return {};
+	const int cost = myInt->cb->getSpellCost(spell, myHero);
+	if(cost > myHero->mana)
+	{
+		auto message = MetaString::createFromTextID("core.genrltxt.206");
+		message.replaceNumber(cost);
+		message.replaceNumber(myHero->mana);
+		return message.toString(&GAME->translator());
+	}
+	spells::detail::ProblemImpl problem;
+	const bool unavailable = spell->isAdventure()
+		? !spell->getAdventureMechanics().canBeCast(problem, myInt->cb.get(), myHero)
+		: myInt->battleInt && !spell->canBeCast(problem, myInt->battleInt->getBattle().get(), spells::Mode::HERO, myHero);
+	if(!unavailable)
+		return {};
+	std::vector<std::string> reasons;
+	problem.getAll(reasons, GAME->translator());
+	return reasons.empty() ? GAME->translator().translate("vcmi.spellBook.temporarilyUnavailable") : reasons.front();
+}
+
+int CSpellWindow::displayedSpellLevel(const CSpell * spell) const
+{
+	const int realmLevel = displayedRealmMagicLevel(spell);
+	return realmLevel > 0 ? realmLevel : spell->getLevel();
+}
+
+int CSpellWindow::displayedRealmMagicLevel(const CSpell * spell) const
+{
+	if(archiveOwner)
+	{
+		const auto * player = myInt->cb->getPlayerState(*archiveOwner);
+		if(player)
+			if(const auto it = player->realmMagicResearch.find(spell->id); it != player->realmMagicResearch.end())
+				return it->second;
+	}
+	if(myHero)
+	{
+		const int castable = myHero->castableRealmMagicLevel(spell);
+		if(castable > 0)
+			return castable;
+		return myHero->learnedRealmMagicLevel(spell->id);
+	}
+	return 0;
+}
+
+std::string CSpellWindow::displayedSpellDescription(const CSpell * spell, int schoolLevel, int realmLevel) const
+{
+	if(realmLevel == 0)
+		realmLevel = displayedRealmMagicLevel(spell);
+	if(realmLevel > 0)
+	{
+		const auto key = "vcmi.realmMagic." + spell->identifier + "." + std::to_string(realmLevel);
+		if(myHero && (!archiveOwner || personalArchive))
+		{
+			const int64_t power = myHero->getEffectPower(spell);
+			int64_t value = -1;
+			if(spell->getJsonKey() == "core:viewAir") value = realmLevel == 1 ? 10 + 5 * power : 10 * power;
+			if(spell->getJsonKey() == "core:viewEarth") value = 10 * power;
+			if(spell->getJsonKey() == "core:visions") value = std::min<int64_t>(20, 5 + power);
+			if(spell->getJsonKey() == "core:summonBoat") value = std::min<int64_t>(50, 4 * power);
+			if(spell->getJsonKey() == "core:scuttleBoat") value = std::min<int64_t>(25, 2 * power);
+			if(spell->getJsonKey() == "core:townPortal") value = RealmMagic::townPortalRadius(realmLevel, power);
+			if(spell->getJsonKey() == "core:dimensionDoor") value = std::min<int64_t>(20, power);
+			if(spell->getJsonKey() == "core:fly") value = 100 + std::max<int64_t>(0, 50 - power);
+			if(spell->getJsonKey() == "core:waterWalk") value = std::max<int64_t>(0, 20 - power);
+			if(spell->getJsonKey() == "further-horizons.magic.realm-magic:manaAlchemy")
+			{
+				auto text = MetaString::createFromTextID(key + ".hero");
+				text.replaceNumber(5 + power);
+				text.replaceNumber(std::min<int64_t>(25, 5 + 2 * power));
+				return text.toString(&GAME->translator());
+			}
+			if(value >= 0)
+			{
+				auto text = MetaString::createFromTextID(key + ".hero");
+				text.replaceNumber(value);
+				return text.toString(&GAME->translator());
+			}
+		}
+		return GAME->translator().translate(key);
+	}
+	return spell->getDescriptionTranslated(schoolLevel);
+}
+
+bool CSpellWindow::isSpellBlockedByWisdom(const CSpell * spell, int realmLevel) const
+{
+	if(realmLevel > 0 && myHero && (!archiveOwner || personalArchive))
+		for(const auto & version : RealmMagic::versions(myInt->cb->getSettings(), spell->getJsonKey()))
+			if(version.level == realmLevel)
+				return myHero->level < static_cast<ui32>(version.heroLevel);
+	if(myHero && (!archiveOwner || personalArchive) && myHero->learnedRealmMagicLevel(spell->id) > 0)
+		return !myHero->canCastThisSpell(spell);
 	return myHero && (!archiveOwner || personalArchive) && myHero->spellbookContainsSpell(spell->getId())
 		&& spell->getLevel() > myHero->maxCastableSpellLevel()
 		&& !myHero->canCastThisSpell(spell);
@@ -1479,15 +1583,34 @@ void CSpellWindow::processSpells()
 			continue;
 		if(favorites && !favorites->include(*spell))
 			continue;
-		const int level = spell->getLevel();
-		if(selectedLevels && (level < 1 || level > 5 || !(selectedLevels & (1u << level))))
+		if(searchBox && !TextOperations::isFuzzyMatch(searchBox->getText(), spell->getNameTranslated()))
 			continue;
-		if(!searchBox || TextOperations::isFuzzyMatch(searchBox->getText(), spell->getNameTranslated()))
-			mySpells.push_back(spell.get());
+		std::vector<int> levels;
+		if(myHero && !archiveOwner && !onSpellSelect && myHero->learnedRealmMagicLevel(spell->id) > 0)
+		{
+			const int active = myHero->castableRealmMagicLevel(spell.get());
+			for(const auto & version : RealmMagic::versions(myInt->cb->getSettings(), spell->getJsonKey()))
+				if(version.level <= myHero->learnedRealmMagicLevel(spell->id) && version.level >= active)
+					levels.push_back(version.level);
+		}
+		else
+			levels.push_back(displayedRealmMagicLevel(spell.get()));
+		for(const int realmLevel : levels)
+		{
+			const int level = realmLevel > 0 ? realmLevel : spell->getLevel();
+			if(selectedLevels && (level < 1 || level > 5 || !(selectedLevels & (1u << level))))
+				continue;
+			if(showOnlyCastableSpells && isSpellBlockedByWisdom(spell.get(), realmLevel))
+				continue;
+			mySpells.push_back({spell.get(), realmLevel});
+		}
 	}
 
 	SpellbookSpellSorter spellsorter;
-	std::sort(mySpells.begin(), mySpells.end(), spellsorter);
+	std::sort(mySpells.begin(), mySpells.end(), [&](const SpellEntry & left, const SpellEntry & right)
+	{
+		return left.spell == right.spell ? left.realmLevel < right.realmLevel : spellsorter(left.spell, right.spell);
+	});
 
 	for(const auto spell : mySpells)
 	{
@@ -1495,7 +1618,7 @@ void CSpellWindow::processSpells()
 
 		++sitesPerOurTab[SpellSchool::ANY];
 
-		spell->forEachSchool([&sitesPerOurTab](const SpellSchool & school, bool & stop)
+	spell->forEachSchool([&sitesPerOurTab](const SpellSchool & school, bool & stop)
 		{
 			++sitesPerOurTab[school];
 		});
@@ -1613,6 +1736,12 @@ void CSpellWindow::fmanaPtsb()
 
 void CSpellWindow::selectSchool(SpellSchool school)
 {
+	if(school.hasValue() && LIBRARY->spellSchoolHandler->getById(school)->getModScope() == "further-horizons.magic.realm-magic"
+		&& LIBRARY->spellSchoolHandler->getById(school)->getJsonKey() == "realmMagic")
+	{
+		battleSpellsOnly = false;
+		updateContextRibbon();
+	}
 	if(selectedTab != school || !additionalSchools.empty())
 	{
 		additionalSchools.clear();
@@ -1778,7 +1907,7 @@ void CSpellWindow::onScreenResize()
 
 std::string CSpellWindow::archiveDescription(const CSpell * spell) const
 {
-	std::string result = spell->getDescriptionTranslated(personalArchive && myHero ? myHero->getSpellSchoolLevel(spell) : 0);
+	std::string result = displayedSpellDescription(spell, personalArchive && myHero ? myHero->getSpellSchoolLevel(spell) : 0);
 	result += "\n\n" + LIBRARY->generaltexth->translate("vcmi.arcaneArchive.sources");
 	for(const auto townId : archiveSpells.at(spell->id))
 		if(const auto * town = myInt->cb->getTown(townId))
@@ -1789,9 +1918,20 @@ std::string CSpellWindow::archiveDescription(const CSpell * spell) const
 			? "vcmi.arcaneArchive.known" : "vcmi.arcaneArchive.unknown");
 		if(isSpellBlockedByWisdom(spell))
 		{
-			auto reason = MetaString::createFromTextID("vcmi.spellBook.wisdomRequired");
-			reason.replaceNumber(spell->getLevel());
-			reason.replaceNumber(myHero->maxCastableSpellLevel());
+			auto reason = MetaString::createFromTextID(displayedRealmMagicLevel(spell) > 0
+				? "vcmi.realmMagic.heroLevelRequired" : "vcmi.spellBook.wisdomRequired");
+			if(displayedRealmMagicLevel(spell) > 0)
+			{
+				for(const auto & version : RealmMagic::versions(myInt->cb->getSettings(), spell->getJsonKey()))
+					if(version.level == displayedRealmMagicLevel(spell))
+						reason.replaceNumber(version.heroLevel);
+				reason.replaceNumber(myHero->level);
+			}
+			else
+			{
+				reason.replaceNumber(spell->getLevel());
+				reason.replaceNumber(myHero->maxCastableSpellLevel());
+			}
 			result += "\n" + reason.toString(&GAME->translator());
 		}
 	}
@@ -1805,15 +1945,16 @@ bool CSpellWindow::hasSchoolHeader() const
 
 void CSpellWindow::computeSpellsPerArea()
 {
-	std::vector<const CSpell *> spellsCurSite;
+	std::vector<SpellEntry> spellsCurSite;
 	spellsCurSite.reserve(mySpells.size());
-	for(const CSpell * spell : mySpells)
+	for(const auto & entry : mySpells)
 	{
+		const CSpell * spell = entry.spell;
 		if(spell->isCombat() ^ !battleSpellsOnly
 		   && matchesSchool(*spell)
 			)
 		{
-			spellsCurSite.push_back(spell);
+			spellsCurSite.push_back(entry);
 		}
 	}
 
@@ -1821,7 +1962,7 @@ void CSpellWindow::computeSpellsPerArea()
 	{
 		if(spellsCurSite.size() > spellsPerPage)
 		{
-			spellsCurSite = std::vector<const CSpell *>(spellsCurSite.begin() + currentPage*spellsPerPage, spellsCurSite.end());
+			spellsCurSite = std::vector<SpellEntry>(spellsCurSite.begin() + currentPage*spellsPerPage, spellsCurSite.end());
 			if(spellsCurSite.size() > spellsPerPage)
 			{
 				spellsCurSite.erase(spellsCurSite.begin()+spellsPerPage, spellsCurSite.end());
@@ -1838,7 +1979,7 @@ void CSpellWindow::computeSpellsPerArea()
 			}
 			else
 			{
-				spellsCurSite = std::vector<const CSpell *>(spellsCurSite.begin() + (currentPage-1)*spellsPerPage + spellsPerPage-2, spellsCurSite.end());
+				spellsCurSite = std::vector<SpellEntry>(spellsCurSite.begin() + (currentPage-1)*spellsPerPage + spellsPerPage-2, spellsCurSite.end());
 				if(spellsCurSite.size() > spellsPerPage)
 				{
 					spellsCurSite.erase(spellsCurSite.begin()+spellsPerPage, spellsCurSite.end());
@@ -1861,7 +2002,7 @@ void CSpellWindow::computeSpellsPerArea()
 		{
 			if(c < spellsCurSite.size())
 			{
-				spellAreas[c]->setSpell(spellsCurSite[c]);
+				spellAreas[c]->setSpell(spellsCurSite[c].spell, spellsCurSite[c].realmLevel);
 			}
 			else
 			{
@@ -1876,7 +2017,7 @@ void CSpellWindow::computeSpellsPerArea()
 		for(size_t c=0; c<spellsPerPage-2; ++c)
 		{
 			if(c < spellsCurSite.size())
-				spellAreas[c+2]->setSpell(spellsCurSite[c]);
+				spellAreas[c+2]->setSpell(spellsCurSite[c].spell, spellsCurSite[c].realmLevel);
 			else
 				spellAreas[c+2]->setSpell(nullptr);
 		}
@@ -1893,8 +2034,20 @@ void CSpellWindow::setSchoolImages(SpellSchool school)
 	for(size_t i = 0; i < schoolTabCustom.size(); ++i)
 	{
 		const auto id = customSpellSchools[i];
-		schoolTabCustom[i]->setFrame(id == school || vstd::contains(additionalSchools, id) ? 0 : 1, 0);
-		moveChildForeground(schoolTabCustom[i].get());
+		const bool active = id == school || vstd::contains(additionalSchools, id);
+		auto & tab = schoolTabCustom[i];
+		tab->setFrame(active ? 0 : 1, 0);
+		const auto * definition = LIBRARY->spellSchoolHandler->getById(id);
+		if(definition->getModScope() == "further-horizons.magic.realm-magic" && definition->getJsonKey() == "realmMagic")
+		{
+			// The textured left page edge extends past the paper overlay.
+			const int paperEdge = isBigSpellbook ? 90 : 91;
+			const int attachment = paperEdge - (active ? 13 : 34);
+			const auto position = background->pos.topLeft() + Point(attachment - tab->pos.w, 135 + i * 62 + (active ? 0 : 6));
+			tab->moveTo(position);
+			customSchoolAreas.at(i)->moveTo(position);
+		}
+		moveChildForeground(tab.get());
 	}
 	for(size_t i = 0; i < schoolTabCustom.size(); ++i)
 		if(customSpellSchools[i] == school || vstd::contains(additionalSchools, customSpellSchools[i]))
@@ -1908,7 +2061,11 @@ void CSpellWindow::setSchoolImages(SpellSchool school)
 	schoolPictureCustom.reset();
 	if(showHeader && !isLegacySpellSchool(school))
 	{
-		schoolPictureCustom = std::make_shared<CPicture>(LIBRARY->spellSchoolHandler->getById(school)->getSchoolHeaderPath());
+		const auto * definition = LIBRARY->spellSchoolHandler->getById(school);
+		auto header = definition->getSchoolHeaderPath();
+		if(definition->getModScope() == "further-horizons.magic.realm-magic" && definition->getJsonKey() == "realmMagic")
+			header = ImagePath::builtin(RealmMagicAppearance().icon("schoolHeader", header.getOriginalName()));
+		schoolPictureCustom = std::make_shared<CPicture>(header);
 		schoolPictureCustom->moveTo(schoolPicture->pos.topLeft());
 	}
 }
@@ -2041,9 +2198,22 @@ CSpellWindow::SpellArea::~SpellArea() = default;
 
 std::string CSpellWindow::SpellArea::learnedSpellRequirement() const
 {
-	if(owner->onSpellSelect || !mySpell || !owner->isSpellBlockedByWisdom(mySpell))
+	if(owner->onSpellSelect || !mySpell || !owner->isSpellBlockedByWisdom(mySpell, realmLevel))
 		return {};
 
+	if(owner->myHero->learnedRealmMagicLevel(mySpell->id) > 0)
+	{
+		const auto versions = RealmMagic::versions(owner->myInt->cb->getSettings(), mySpell->getJsonKey());
+		for(const auto & version : versions)
+			if(version.level == realmLevel)
+			{
+				MetaString message = MetaString::createFromTextID("vcmi.realmMagic.heroLevelRequired");
+				message.replaceNumber(version.heroLevel);
+				message.replaceNumber(owner->myHero->level);
+				return message.toString(&GAME->translator());
+			}
+		return {};
+	}
 	MetaString message = MetaString::createFromTextID("vcmi.spellBook.wisdomRequired");
 	message.replaceNumber(mySpell->getLevel());
 	message.replaceNumber(owner->myHero->maxCastableSpellLevel());
@@ -2088,6 +2258,11 @@ void CSpellWindow::SpellArea::clickPressed(const Point & cursorPosition)
 			GAME->interface()->showInfoDialog(requirement);
 			return;
 		}
+		if(!temporaryRequirement.empty())
+		{
+			GAME->interface()->showInfoDialog(temporaryRequirement);
+			return;
+		}
 
 		auto spellCost = owner->myInt->cb->getSpellCost(mySpell, owner->myHero);
 		if(spellCost > owner->myHero->mana) //insufficient mana
@@ -2115,7 +2290,7 @@ void CSpellWindow::SpellArea::clickPressed(const Point & cursorPosition)
 		if((combatSpell != inCombat) || inCastle || (!combatSpell && !GAME->interface()->makingTurn))
 		{
 			std::vector<std::shared_ptr<CComponent>> hlp(1, std::make_shared<CComponent>(ComponentType::SPELL, mySpell->id));
-			GAME->interface()->showInfoDialog(mySpell->getDescriptionTranslated(schoolLevel), hlp);
+			GAME->interface()->showInfoDialog(owner->displayedSpellDescription(mySpell, schoolLevel, realmLevel), hlp);
 		}
 		else if(combatSpell)
 		{
@@ -2128,7 +2303,7 @@ void CSpellWindow::SpellArea::clickPressed(const Point & cursorPosition)
 			else
 			{
 				std::vector<std::string> texts;
-				problem.getAll(texts);
+				problem.getAll(texts, GAME->translator());
 				if(!texts.empty())
 					GAME->interface()->showInfoDialog(texts.front());
 				else
@@ -2155,7 +2330,7 @@ void CSpellWindow::SpellArea::clickPressed(const Point & cursorPosition)
 			{
 				const auto * rangeEffect = mySpell->getAdventureMechanics().getEffectAs<AdventureSpellRangedEffect>(owner->myHero);
 
-				if(rangeEffect != nullptr)
+				if(rangeEffect != nullptr || (h->castableRealmMagicLevel(mySpell) > 0 && mySpell->getJsonKey() == "core:summonBoat"))
 					adventureInt->enterCastingMode(mySpell);
 				else
 					owner->myInt->cb->castSpell(h, mySpell->id);
@@ -2163,7 +2338,7 @@ void CSpellWindow::SpellArea::clickPressed(const Point & cursorPosition)
 			else
 			{
 				std::vector<std::string> texts;
-				problem.getAll(texts);
+				problem.getAll(texts, GAME->translator());
 				if(!texts.empty())
 					GAME->interface()->showInfoDialog(texts.front());
 				else
@@ -2194,8 +2369,9 @@ void CSpellWindow::SpellArea::showPopupWindow(const Point & cursorPosition)
 		}
 
 		const auto requirement = learnedSpellRequirement();
-		const auto description = mySpell->getDescriptionTranslated(schoolLevel) + dmgInfo
-			+ (requirement.empty() ? std::string() : "\n\n" + requirement);
+		const auto description = owner->displayedSpellDescription(mySpell, schoolLevel, realmLevel) + dmgInfo
+			+ (requirement.empty() ? std::string() : "\n\n" + requirement)
+			+ (temporaryRequirement.empty() ? std::string() : "\n\n" + temporaryRequirement);
 		CRClickPopup::createAndPush(description, std::make_shared<CComponent>(ComponentType::SPELL, mySpell->id));
 	}
 }
@@ -2210,6 +2386,11 @@ void CSpellWindow::SpellArea::hover(bool on)
 	{
 		if(on)
 		{
+			if(!temporaryRequirement.empty())
+			{
+				owner->statusBar->write(temporaryRequirement);
+				return;
+			}
 			if(favoriteHovered)
 			{
 				owner->statusBar->write(owner->favorites->markerHelp(*mySpell));
@@ -2253,6 +2434,16 @@ void CSpellWindow::SpellArea::mouseMoved(const Point & position, const Point &)
 void CSpellWindow::SpellArea::showAll(Canvas & to)
 {
 	CIntObject::showAll(to);
+	if(mySpell && !temporaryRequirement.empty())
+	{
+		const Point marker = pos.topLeft() + Point(63, 2);
+		const auto color = Colors::ORANGE;
+		to.drawColor(Rect(marker - Point(2, 2), Point(16, 18)), ColorRGBA(40, 25, 15, 255));
+		to.drawLine(marker, marker + Point(11, 0), color, color);
+		to.drawLine(marker + Point(0, 13), marker + Point(11, 13), color, color);
+		to.drawLine(marker, marker + Point(11, 13), color, color);
+		to.drawLine(marker + Point(11, 0), marker + Point(0, 13), color, color);
+	}
 	if(!mySpell || !owner->favorites || !owner->favorites->markersEnabled())
 		return;
 
@@ -2261,8 +2452,10 @@ void CSpellWindow::SpellArea::showAll(Canvas & to)
 		to.draw(owner->favorites->star(marked, favoriteHovered), favoriteArea().topLeft());
 }
 
-void CSpellWindow::SpellArea::setSpell(const CSpell * spell)
+void CSpellWindow::SpellArea::setSpell(const CSpell * spell, int version)
 {
+	realmLevel = version;
+	temporaryRequirement.clear();
 	schoolBorder.reset();
 	image.reset();
 	name->setText("");
@@ -2273,22 +2466,50 @@ void CSpellWindow::SpellArea::setSpell(const CSpell * spell)
 		&& favoriteArea().isInside(ENGINE->getCursorPosition());
 	if(mySpell)
 	{
+		if(!owner->isSpellBlockedByWisdom(mySpell, realmLevel))
+			temporaryRequirement = owner->spellTemporaryBlockReason(mySpell);
 		SpellSchool whichSchool = mySpell->schools.empty() ? SpellSchool::ANY : *mySpell->schools.begin();
 		const bool personal = owner->myHero && (!owner->archiveOwner || owner->personalArchive);
 		schoolLevel = personal ? owner->myHero->getSpellSchoolLevel(mySpell, &whichSchool) : 0;
 		auto spellCost = personal ? owner->myInt->cb->getSpellCost(mySpell, owner->myHero) : mySpell->getCost(0);
+		if(realmLevel > 0)
+			for(const auto & version : RealmMagic::versions(owner->myInt->cb->getSettings(), mySpell->getJsonKey()))
+				if(version.level == realmLevel)
+					spellCost = version.mana;
 
 		{
 			OBJECT_CONSTRUCTION;
-			const uint8_t brightness = !owner->onSpellSelect && owner->isSpellBlockedByWisdom(mySpell) ? 120 : 255;
+			const uint8_t brightness = !owner->onSpellSelect && owner->isSpellBlockedByWisdom(mySpell, realmLevel) ? 120 : 255;
 			// A private image reference keeps brightness changes local to this spell slot.
 			auto sprite = ENGINE->renderHandler().loadImage(AnimationPath::builtin("Spells"), mySpell->id.getNum(), 0, EImageBlitMode::COLORKEY);
 			sprite->setBrightness(brightness);
+			if(mySpell->getJsonKey() == "further-horizons.magic.realm-magic:manaAlchemy")
+			{
+				const auto subjectPath = ImagePath::builtin("realmMagic/illustrations/manaAlchemy.png");
+				const auto ornamentPath = ImagePath::builtin("realmMagic/ornaments/spell-medallion.png");
+				if(CResourceHandler::get()->existsResource(subjectPath.addPrefix("SPRITES/"))
+					&& CResourceHandler::get()->existsResource(ornamentPath.addPrefix("SPRITES/")))
+				{
+					auto subject = ENGINE->renderHandler().loadImage(subjectPath, EImageBlitMode::SIMPLE);
+					auto ornament = ENGINE->renderHandler().loadImage(ornamentPath, EImageBlitMode::SIMPLE);
+					subject->setBrightness(brightness);
+					ornament->setBrightness(brightness);
+					const auto size = subject->dimensions();
+					auto subjectLayer = ENGINE->renderHandler().createImage(size, CanvasScalingPolicy::AUTO);
+					auto bookIcon = ENGINE->renderHandler().createImage(sprite->dimensions(), CanvasScalingPolicy::AUTO);
+					subjectLayer->getCanvas().draw(subject, Point(0, 0));
+					auto canvas = bookIcon->getCanvas();
+					canvas.draw(ornament, Point(0, 2));
+					const auto scaled = Point((size.x * 85 + 50) / 100, (size.y * 85 + 50) / 100);
+					canvas.drawScaled(subjectLayer->getCanvas(), (size - scaled) / 2, scaled);
+					sprite = bookIcon;
+				}
+			}
 			image = std::make_shared<CPicture>(sprite, Point(0, 0));
 			image->removeUsedEvents(LCLICK | SHOW_POPUP);
 
 			const auto borderSchool = owner->selectedTab == SpellSchool::ANY || !owner->additionalSchools.empty() ? whichSchool : owner->selectedTab;
-			if(borderSchool.hasValue())
+			if(borderSchool.hasValue() && !RealmMagic::isResearchSpell(owner->myInt->cb->getSettings(), mySpell->getJsonKey()))
 			{
 				auto borderSprite = ENGINE->renderHandler().loadImage(LIBRARY->spellSchoolHandler->getById(borderSchool)->getSpellBordersPath(), schoolLevel, 0, EImageBlitMode::COLORKEY);
 				borderSprite->setBrightness(brightness);
@@ -2301,9 +2522,9 @@ void CSpellWindow::SpellArea::setSpell(const CSpell * spell)
 		if(owner->enhancedLayout)
 		{
 			firstLineColor = ColorRGBA(40, 25, 15);
-			secondLineColor = !owner->onSpellSelect && owner->isSpellUnavailable(mySpell) ? ColorRGBA(100, 36, 19) : ColorRGBA(66, 44, 25);
+			secondLineColor = !owner->onSpellSelect && (owner->isSpellBlockedByWisdom(mySpell, realmLevel) || owner->isSpellUnavailable(mySpell)) ? ColorRGBA(100, 36, 19) : ColorRGBA(66, 44, 25);
 		}
-		else if(!owner->onSpellSelect && owner->isSpellUnavailable(mySpell))
+		else if(!owner->onSpellSelect && (owner->isSpellBlockedByWisdom(mySpell, realmLevel) || owner->isSpellUnavailable(mySpell)))
 		{
 			firstLineColor = Colors::WHITE;
 			secondLineColor = Colors::ORANGE;
@@ -2315,10 +2536,14 @@ void CSpellWindow::SpellArea::setSpell(const CSpell * spell)
 		}
 
 		name->color = firstLineColor;
-		name->setText(mySpell->getNameTranslated());
+		std::string spellName = mySpell->getNameTranslated();
+		if(owner->displayedRealmMagicLevel(mySpell) > 0 && RealmMagic::versions(owner->myInt->cb->getSettings(), mySpell->getJsonKey()).size() > 1)
+			spellName += " " + std::string(std::array{"I", "II", "III", "IV", "V"}.at(realmLevel - 1));
+		name->setText(spellName);
 
 		level->color = secondLineColor;
-		std::string levelTextID = mySpell->getLevel() > 0 ? TextIdentifier("core.genrltxt", 171 + mySpell->getLevel()).get()
+		const auto shownLevel = realmLevel > 0 ? realmLevel : owner->displayedSpellLevel(mySpell);
+		std::string levelTextID = shownLevel > 0 ? TextIdentifier("core.genrltxt", 171 + shownLevel).get()
 														  : "vcmi.spellBook.zero_level.hint";
 
 		if(schoolLevel > 0)

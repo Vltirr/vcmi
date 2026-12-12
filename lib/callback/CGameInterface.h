@@ -46,6 +46,10 @@ public:
 	virtual void finish(){}; //if for some reason we want to end
 
 	virtual void showWorldViewEx(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain){};
+	virtual void showRealmWorldView(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain, const int3 & center, int64_t radius)
+	{
+		showWorldViewEx(objectPositions, false);
+	}
 
 	virtual std::optional<BattleAction> makeSurrenderRetreatDecision(const BattleID & battleID, const BattleStateInfoForRetreat & battleState) = 0;
 

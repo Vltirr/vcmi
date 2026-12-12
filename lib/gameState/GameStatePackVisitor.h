@@ -37,6 +37,7 @@ public:
 	}
 
 	void visitSetResources(SetResources & pack) override;
+	void visitSetRealmMagicResearch(SetRealmMagicResearch & pack) override;
 	void visitSetPrimarySkill(SetPrimarySkill & pack) override;
 	void visitSetHeroExperience(SetHeroExperience & pack) override;
 	void visitGiveStackExperience(GiveStackExperience & pack) override;

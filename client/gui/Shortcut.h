@@ -131,6 +131,7 @@ enum class EShortcut
 
 	// Adventure map screen
 	ADVENTURE_GAME_OPTIONS, // 'o', Open CAdventureOptions window
+	ADVENTURE_REALM_MAGIC,
 	ADVENTURE_TOGGLE_GRID,  // F6, Toggles map grid
 	ADVENTURE_TOGGLE_MANA_AURA,
 	ADVENTURE_TOGGLE_VISITABLE,  // Toggles visitable tiles overlay

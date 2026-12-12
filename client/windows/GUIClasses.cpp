@@ -1888,7 +1888,14 @@ void CObjectListWindow::init(std::shared_ptr<CIntObject> titleWidget_, const std
 	titleWidget = titleWidget_;
 
 	title = std::make_shared<CLabel>(152, titleWidget_ ? 27 : 51, FONT_BIG, ETextAlignment::CENTER, Colors::YELLOW, _title);
-	descr = std::make_shared<CLabel>(145, 133, FONT_SMALL, ETextAlignment::CENTER, Colors::WHITE, _descr);
+	const int descriptionRows = _descr.empty() ? 0 : 1;
+	if(descriptionRows)
+	{
+		// Join the description cell to the first list row in the original TPGATE background.
+		descriptionDividerCover = std::make_shared<CPicture>(background->getSurface(), Rect(14, 124, 262, 4), 14, 148);
+		descriptionDividerCover->removeUsedEvents(LCLICK | SHOW_POPUP);
+	}
+	descr = std::make_shared<CTextBox>(_descr, Rect(20, 122, 250, 50), blue ? CSlider::BLUE : CSlider::BROWN, FONT_SMALL, ETextAlignment::CENTER, Colors::WHITE);
 	exit = std::make_shared<CControllerActionButton>(Point(228, 402),
 		AnimationPath::builtin(blue ? "MuBcanc" : "ICANCEL.DEF"), CButton::tooltip(),
 		std::bind(&CObjectListWindow::exitPressed, this), EShortcut::GLOBAL_CANCEL);
@@ -1899,8 +1906,9 @@ void CObjectListWindow::init(std::shared_ptr<CIntObject> titleWidget_, const std
 		titleWidget->pos.x = pos.w/2 + pos.x - titleWidget->pos.w/2;
 		titleWidget->pos.y = 75 + pos.y - titleWidget->pos.h/2;
 	}
+	const int visibleRows = 9 - descriptionRows;
 	list = std::make_shared<CListBox>(std::bind(&CObjectListWindow::genItem, this, _1),
-		Point(14, 151), Point(0, 25), 9, itemsVisible.size(), 0, 1 + (blue ? 4 : 0), Rect(262, -32, 256, 256) );
+		Point(14, 151 + descriptionRows * 25), Point(0, 25), visibleRows, itemsVisible.size(), 0, 1 + (blue ? 4 : 0), Rect(262, 0, visibleRows * 25 - 1, visibleRows * 25 - 1));
 	list->setRedrawParent(true);
 	if(list->getSlider())
 		list->getSlider()->setInertiaEnabled(true);
@@ -1982,7 +1990,7 @@ void CObjectListWindow::trimTextIfTooWide(std::string & text, bool preserveCount
 
 	const auto & font = ENGINE->renderHandler().loadFont(FONT_SMALL);
 
-	if(font->getStringWidth(text) >= maxWidth)
+	if(static_cast<int>(font->getStringWidth(text)) - CTextContainer::getDelimitersWidth(FONT_SMALL, text) >= maxWidth)
 	{
 		logGlobal->trace("Mapobject name '%s' is too long and probably needs to be fixed! "
 						 "Trimming it to fit into CObjectListWindow...", text);
@@ -1992,7 +2000,7 @@ void CObjectListWindow::trimTextIfTooWide(std::string & text, bool preserveCount
 		{
 			std::string trimmedText = text + suffix;
 
-			if(font->getStringWidth(trimmedText) < maxWidth)
+			if(static_cast<int>(font->getStringWidth(trimmedText)) - CTextContainer::getDelimitersWidth(FONT_SMALL, trimmedText) < maxWidth)
 				break;
 
 			TextOperations::trimRightUnicode(text);

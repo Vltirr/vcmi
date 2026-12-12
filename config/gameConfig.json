@@ -851,6 +851,8 @@
 		{
 			"learnNowCastLater" : false,
 			"arcaneArchivePersonal" : false,
+			"realmMagic" : false,
+			"realmMagicCatalog" : {},
 			// if enabled, dimension door will initiate a fight upon landing on tile adjacent to neutral creature
 			"dimensionDoorTriggersGuards" : false,
 			// if enabled, SPELLS_OF_SCHOOL bonus (Tomes of Water/Air/Earth/Fire Magic)

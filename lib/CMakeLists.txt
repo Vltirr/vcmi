@@ -313,6 +313,7 @@ set(lib_MAIN_SRCS
 
 	spells/adventure/AdventureSpellEffect.cpp
 	spells/adventure/AdventureSpellMechanics.cpp
+	spells/adventure/ManaAlchemyEffect.cpp
 	spells/adventure/DimensionDoorEffect.cpp
 	spells/adventure/RemoveObjectEffect.cpp
 	spells/adventure/ReinforcementsEffect.cpp
@@ -815,6 +816,7 @@ set(lib_MAIN_HEADERS
 	spells/ViewSpellInt.h
 
 	spells/adventure/AdventureSpellMechanics.h
+	spells/adventure/ManaAlchemyEffect.h
 	spells/adventure/AdventureSpellEffect.h
 	spells/adventure/DimensionDoorEffect.h
 	spells/adventure/RemoveObjectEffect.h

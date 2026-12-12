@@ -27,6 +27,14 @@ bool CCallback::teleportHero(const CGHeroInstance *who, const CGTownInstance *wh
 	return true;
 }
 
+void CCallback::prepareRealmMagicFlight(const CGHeroInstance * hero, const std::vector<int3> & landingTiles)
+{
+	PrepareRealmMagicFlight pack;
+	pack.hid = hero->id;
+	pack.landingTiles = landingTiles;
+	sendRequest(pack);
+}
+
 void CCallback::moveHero(const CGHeroInstance *h, const int3 & destination, bool transit, const EPathfindingLayer & layer)
 {
 	assert(destination == h->pos || (layer >= EPathfindingLayer::LAND && layer < EPathfindingLayer::NUM_LAYERS));
@@ -246,6 +254,14 @@ bool CCallback::visitTownBuilding(const CGTownInstance *town, BuildingID buildin
 void CCallback::spellResearch( const CGTownInstance *town, SpellID spellAtSlot, bool accepted )
 {
 	SpellResearch pack(town->id, spellAtSlot, accepted);
+	sendRequest(pack);
+}
+
+void CCallback::researchRealmMagic(SpellID spell, int level)
+{
+	ResearchRealmMagic pack;
+	pack.spell = spell;
+	pack.level = level;
 	sendRequest(pack);
 }
 

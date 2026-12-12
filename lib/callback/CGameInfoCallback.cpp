@@ -23,6 +23,7 @@
 #include "../mapObjects/CGTownInstance.h"
 #include "../mapObjects/MiscObjects.h"
 #include "../spells/CSpell.h"
+#include "../spells/RealmMagic.h"
 #include "../StartInfo.h"
 #include "../battle/BattleInfo.h"
 #include "../IGameSettings.h"
@@ -48,7 +49,9 @@ std::set<SpellID> CGameInfoCallback::getMageGuildSpells(const CGTownInstance * t
 		{
 			std::vector<SpellID> allowed;
 			getAllowedSpells(allowed, level);
-			result.insert(allowed.begin(), allowed.end());
+			for(const auto spell : allowed)
+				if(!RealmMagic::isResearchSpell(getSettings(), spell.toSpell()->getJsonKey()))
+					result.insert(spell);
 		}
 		return result;
 	}
@@ -72,6 +75,9 @@ std::map<SpellID, std::vector<ObjectInstanceID>> CGameInfoCallback::getArcaneArc
 	for(const auto * town : player->getTowns())
 		for(const auto spell : getMageGuildSpells(town))
 			result[spell].push_back(town->id);
+	if(getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		for(const auto & [spell, level] : player->realmMagicResearch)
+			result.try_emplace(spell);
 	return result;
 }
 
@@ -314,18 +320,24 @@ bool CGameInfoCallback::getHeroInfo(const CGObjectInstance * hero, InfoAboutHero
 			THROW_IF(!isVisible(h->visitablePos()), "That hero is not visible!");
 	}
 
+	bool visionsDefeatsDisguise = false;
 	if( (infoLevel == InfoAboutHero::EInfoLevel::BASIC) && nullptr != selectedObject)
 	{
 		const auto * selectedHero = dynamic_cast<const CGHeroInstance *>(selectedObject);
 		if(nullptr != selectedHero)
 			if(selectedHero->hasVisions(hero, BonusCustomSubtype::visionsHeroes))
-				infoLevel = InfoAboutHero::EInfoLevel::DETAILED;
+			{
+				visionsDefeatsDisguise = selectedHero->hasRealmVisions(hero, BonusCustomSubtype::visionsHeroes)
+					&& h->hasBonusOfType(BonusType::DISGUISED);
+				if(!visionsDefeatsDisguise)
+					infoLevel = InfoAboutHero::EInfoLevel::DETAILED;
+			}
 	}
 
 	dest.initFromHero(h, infoLevel);
 
 	//DISGUISED bonus implementation
-	if(getPlayerRelations(getPlayerID().value(), hero->tempOwner) == PlayerRelations::ENEMIES)
+	if(!visionsDefeatsDisguise && getPlayerRelations(getPlayerID().value(), hero->tempOwner) == PlayerRelations::ENEMIES)
 	{
 		//todo: bonus cashing
 		int disguiseLevel = h->valOfBonuses(BonusType::DISGUISED);

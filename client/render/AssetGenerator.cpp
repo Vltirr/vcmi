@@ -715,12 +715,22 @@ AssetGenerator::CanvasPtr AssetGenerator::createAdventureMapButtonClear(const Pl
 	return dst;
 }
 
-AssetGenerator::AnimationLayoutMap AssetGenerator::createAdventureMapButton(const ImagePath & overlay, bool small)
+AssetGenerator::AnimationLayoutMap AssetGenerator::createAdventureMapButton(const ImagePath & overlay, bool small, int overlayGrowth)
 {
-	std::shared_ptr<IImage> overlayImg = ENGINE->renderHandler().loadImage(ImageLocator(overlay, EImageBlitMode::OPAQUE));
-	auto overlayCanvasImg = ENGINE->renderHandler().createImage(overlayImg->dimensions(), CanvasScalingPolicy::IGNORE);
+	std::shared_ptr<IImage> overlayImg = ENGINE->renderHandler().loadImage(ImageLocator(overlay, EImageBlitMode::COLORKEY));
+	const auto size = overlayImg->dimensions();
+	auto overlayCanvasImg = ENGINE->renderHandler().createImage(size, CanvasScalingPolicy::IGNORE);
 	Canvas overlayCanvas = overlayCanvasImg->getCanvas();
-	overlayCanvas.draw(overlayImg, Point(0, 0));
+	if(overlayGrowth > 0)
+	{
+		// Generated buttons are composed at native size, independently of screen scaling.
+		auto nativeOverlay = ENGINE->renderHandler().createImage(size, CanvasScalingPolicy::IGNORE);
+		auto nativeCanvas = nativeOverlay->getCanvas();
+		nativeCanvas.draw(overlayImg, Point(0, 0));
+		overlayCanvas.drawScaled(nativeCanvas, Point(-overlayGrowth, -overlayGrowth), size + Point(2 * overlayGrowth, 2 * overlayGrowth));
+	}
+	else
+		overlayCanvas.draw(overlayImg, Point(0, 0));
 
 	AnimationLayoutMap layout;
 	for (PlayerColor color(0); color < PlayerColor::PLAYER_LIMIT; ++color)

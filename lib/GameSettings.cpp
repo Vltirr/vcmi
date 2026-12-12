@@ -145,6 +145,8 @@ const std::vector<GameSettings::SettingOption> GameSettings::settingProperties =
 		{EGameSettings::SPELLS_LEARN_NOW_CAST_LATER,                     "spells",    "learnNowCastLater"                    },
 		{EGameSettings::TOWNS_SHARED_MAGE_GUILDS,                        "towns",     "sharedMageGuilds"                     },
 		{EGameSettings::SPELLS_ARCANE_ARCHIVE_PERSONAL,                   "spells",    "arcaneArchivePersonal"                },
+		{EGameSettings::SPELLS_REALM_MAGIC,                              "spells",    "realmMagic"                           },
+		{EGameSettings::SPELLS_REALM_MAGIC_CATALOG,                      "spells",    "realmMagicCatalog"                    },
 		{EGameSettings::TEXTS_ARTIFACT,                                   "textData",  "artifact"                             },
 		{EGameSettings::TEXTS_CREATURE,                                   "textData",  "creature"                             },
 		{EGameSettings::TEXTS_FACTION,                                    "textData",  "faction"                              },
@@ -180,9 +182,15 @@ void GameSettings::loadBase(const JsonNode & input)
 
 		if((option.setting == EGameSettings::SPELLS_LEARN_NOW_CAST_LATER
 			|| option.setting == EGameSettings::TOWNS_SHARED_MAGE_GUILDS
-			|| option.setting == EGameSettings::SPELLS_ARCANE_ARCHIVE_PERSONAL) && !optionValue.isBool())
+			|| option.setting == EGameSettings::SPELLS_ARCANE_ARCHIVE_PERSONAL
+			|| option.setting == EGameSettings::SPELLS_REALM_MAGIC) && !optionValue.isBool())
 		{
 			logGlobal->warn("Mod %s: settings.%s.%s must be a boolean; retaining the current value", input.getModScope(), option.group, option.key);
+			continue;
+		}
+		if(option.setting == EGameSettings::SPELLS_REALM_MAGIC_CATALOG && !optionValue.isStruct())
+		{
+			logGlobal->warn("Mod %s: settings.spells.realmMagicCatalog must be an object; retaining the current value", input.getModScope());
 			continue;
 		}
 
@@ -249,7 +257,9 @@ JsonNode GameSettings::getAllOverrides() const
 		}
 		if(option.setting == EGameSettings::SPELLS_LEARN_NOW_CAST_LATER
 			|| option.setting == EGameSettings::TOWNS_SHARED_MAGE_GUILDS
-			|| option.setting == EGameSettings::SPELLS_ARCANE_ARCHIVE_PERSONAL)
+			|| option.setting == EGameSettings::SPELLS_ARCANE_ARCHIVE_PERSONAL
+			|| option.setting == EGameSettings::SPELLS_REALM_MAGIC
+			|| option.setting == EGameSettings::SPELLS_REALM_MAGIC_CATALOG)
 			result[option.group][option.key] = getValue(option.setting);
 		else if (!value.isNull())
 			result[option.group][option.key] = value;

@@ -81,7 +81,7 @@ bool PlayerLocalState::hasPath(const CGHeroInstance * h) const
 bool PlayerLocalState::setPath(const CGHeroInstance * h, const int3 & destination, const EPathfindingLayer & layer)
 {
 	CGPath path;
-	if(!owner.getPathsInfo(h)->getPath(path, destination, layer))
+	if(!owner.getPathsInfo(h)->getPath(path, destination, layer) || !owner.isRealmFlyPathAllowed(h, path))
 	{
 		paths.erase(h); //invalidate previously possible path if selected (before other hero blocked only path / fly spell expired)
 		synchronizeState();

@@ -30,6 +30,10 @@
 #include "../lib/mapObjects/CGHeroInstance.h"
 #include "../lib/mapping/TerrainTile.h"
 #include "../lib/networkPacks/PacksForClient.h"
+#include "../lib/spells/RealmMagic.h"
+#include "../lib/GameLibrary.h"
+#include "../lib/spells/CSpell.h"
+#include <vcmi/spells/Service.h>
 #include "../lib/RoadHandler.h"
 #include "../lib/TerrainHandler.h"
 
@@ -230,6 +234,9 @@ void HeroMovementController::onQuestionAnswerApplied()
 		onMoveHeroApplied();
 }
 
+HeroMovementController::HeroMovementController() = default;
+HeroMovementController::~HeroMovementController() = default;
+
 void HeroMovementController::onMoveHeroApplied()
 {
 	// at this point, server have finished processing of hero movement request
@@ -253,7 +260,14 @@ void HeroMovementController::onMoveHeroApplied()
 
 	bool canMove = GAME->interface()->localState->hasPath(hero) && GAME->interface()->localState->getPath(hero).nextNode().turns == 0 && !GAME->interface()->showingDialog->isBusy();
 	bool wantStop = stoppingMovement;
-	bool canStop = !canMove || canHeroStopAtNode(GAME->interface()->localState->getPath(hero).currNode());
+	if(canMove && (!wantStop || hero->realmMagicFlightOrigin))
+		prepareFlyLandingPlan(hero, GAME->interface()->localState->getPath(hero));
+	bool canStop = !canMove || (wantStop && canHeroStopAtNode(GAME->interface()->localState->getPath(hero).currNode()));
+	if(canMove && wantStop && canStop && flyAccess && hero->realmMagicFlightOrigin)
+	{
+		GAME->interface()->cb->moveHero(hero, hero->anchorPos(), false, EPathfindingLayer::LAND);
+		return;
+	}
 
 	if(!canMove || (wantStop && canStop))
 	{
@@ -278,6 +292,10 @@ void HeroMovementController::endMove(const CGHeroInstance * hero)
 	duringMovement = false;
 	stoppingMovement = false;
 	currentlyMovingHero = nullptr;
+	flyAccess.reset();
+	flyAccessOrigin.reset();
+	flyAccessHero = ObjectInstanceID();
+	flyLandingPlan.clear();
 	stopMovementSound();
 	adventureInt->onHeroChanged(hero);
 	ENGINE->cursor().show();
@@ -338,6 +356,14 @@ void HeroMovementController::stopMovementSound()
 
 bool HeroMovementController::canHeroStopAtNode(const CGPathNode & node) const
 {
+	if(flyAccess && (node.layer == EPathfindingLayer::AIR || currentlyMovingHero->realmMagicFlightOrigin))
+	{
+		if(node.layer != EPathfindingLayer::AIR && node.layer != EPathfindingLayer::LAND)
+			return false;
+		if(node.layer == EPathfindingLayer::LAND && node.accessible != EPathAccessibility::ACCESSIBLE)
+			return false;
+		return flyLandingPlan.at(node.coord);
+	}
 	if(node.layer != EPathfindingLayer::LAND && node.layer != EPathfindingLayer::SAIL)
 		return false;
 
@@ -350,12 +376,66 @@ bool HeroMovementController::canHeroStopAtNode(const CGPathNode & node) const
 void HeroMovementController::requestMovementStart(const CGHeroInstance * h, const CGPath & path)
 {
 	assert(duringMovement == false);
+	if(!isRealmFlyPathAllowed(h, path))
+		return;
 
 	duringMovement = true;
 	currentlyMovingHero = h;
 
 	ENGINE->cursor().hide();
+	if(flyAccess)
+	{
+		std::set<int3> landingTiles;
+		for(const auto & node : path.nodes)
+			if(node.turns == 0 && (node.layer == EPathfindingLayer::LAND || node.layer == EPathfindingLayer::AIR))
+				landingTiles.insert(node.coord);
+		GAME->interface()->cb->prepareRealmMagicFlight(h, {landingTiles.begin(), landingTiles.end()});
+	}
 	sendMovementRequest(h, path);
+}
+
+bool HeroMovementController::isRealmFlyPathAllowed(const CGHeroInstance * hero, const CGPath & path)
+{
+	prepareFlyLandingPlan(hero, path);
+	if(!flyAccess)
+		return true;
+	const auto stop = std::ranges::find_if(path.nodes, [](const auto & node) { return node.turns == 0; });
+	return stop != path.nodes.end() && flyLandingPlan.contains(stop->coord) && flyLandingPlan.at(stop->coord);
+}
+
+void HeroMovementController::prepareFlyLandingPlan(const CGHeroInstance * hero, const CGPath & path)
+{
+	const auto * fly = LIBRARY->spells()->getByName("core:fly");
+	if(!GAME->interface()->cb->getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC)
+		|| !fly || hero->learnedRealmMagicLevel(fly->getId()) == 0
+		|| (!hero->realmMagicFlightOrigin && !std::ranges::any_of(path.nodes, [](const auto & node)
+			{ return node.turns == 0 && node.layer == EPathfindingLayer::AIR; }))
+		|| !hero->hasBonus(Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(fly->getId())).And(Selector::type()(BonusType::FLYING_MOVEMENT))))
+	{
+		flyAccess.reset();
+		flyAccessOrigin.reset();
+		flyAccessHero = ObjectInstanceID();
+		flyLandingPlan.clear();
+		return;
+	}
+	auto origin = hero->realmMagicFlightOrigin.value_or(hero->visitablePos());
+	if(!flyAccess || flyAccessHero != hero->id || flyAccessOrigin != origin || !flyAccess->isCurrent())
+	{
+		flyAccess = std::make_unique<RealmMagic::TravelAccessQuery>(*GAME->interface()->cb, *hero, origin);
+		flyAccessOrigin = origin;
+		flyAccessHero = hero->id;
+		flyLandingPlan.clear();
+	}
+	for(const auto & node : path.nodes)
+		if(node.turns == 0 && (node.layer == EPathfindingLayer::LAND || node.layer == EPathfindingLayer::AIR)
+			&& !flyLandingPlan.contains(node.coord))
+		{
+			const auto * tile = GAME->interface()->cb->getTileUnchecked(node.coord);
+			const bool blocked = node.layer == EPathfindingLayer::AIR && (
+				std::ranges::any_of(tile->blockingObjects, [&](const auto & id) { return id != hero->id; })
+				|| std::ranges::any_of(tile->visitableObjects, [&](const auto & id) { return id != hero->id; }));
+			flyLandingPlan.emplace(node.coord, !blocked && flyAccess->canLand(node.coord));
+		}
 }
 
 void HeroMovementController::sendMovementRequest(const CGHeroInstance * h, const CGPath & path)
@@ -367,6 +447,15 @@ void HeroMovementController::sendMovementRequest(const CGHeroInstance * h, const
 
 	const auto & currNode = path.currNode();
 	const auto & nextNode = path.nextNode();
+	const auto stopThisTurn = std::ranges::find_if(path.nodes, [](const auto & node) { return node.turns == 0; });
+	auto needsTransit = [&](const CGPathNode & node)
+	{
+		if(node.layer == EPathfindingLayer::AIR || node.layer == EPathfindingLayer::WATER)
+			return !(flyAccess && node.layer == EPathfindingLayer::AIR && node.coord == stopThisTurn->coord
+				&& flyLandingPlan.at(node.coord));
+		return flyAccess && node.layer == EPathfindingLayer::LAND
+			&& node.action == EPathNodeAction::NORMAL && node.coord != stopThisTurn->coord;
+	};
 
 	assert(nextNode.turns == 0);
 	assert(currNode.coord == h->visitablePos());
@@ -387,7 +476,7 @@ void HeroMovementController::sendMovementRequest(const CGHeroInstance * h, const
 
 		logGlobal->trace("Requesting hero movement to %s", nextNode.coord.toString());
 
-		bool useTransit = nextNode.layer == EPathfindingLayer::AIR || nextNode.layer == EPathfindingLayer::WATER;
+		bool useTransit = needsTransit(nextNode);
 		int3 nextCoord = h->convertFromVisitablePos(nextNode.coord);
 
 		GAME->interface()->cb->moveHero(h, nextCoord, useTransit, nextNode.layer);
@@ -395,7 +484,7 @@ void HeroMovementController::sendMovementRequest(const CGHeroInstance * h, const
 	}
 
 	EPathfindingLayer currentLayer = path.nextNode().layer;
-	bool useTransit = currentLayer == EPathfindingLayer::AIR || currentLayer == EPathfindingLayer::WATER;
+	bool useTransit = needsTransit(nextNode);
 	std::vector<int3> pathToMove;
 
 	for (auto const & node : std::views::reverse(path.nodes))
@@ -409,6 +498,8 @@ void HeroMovementController::sendMovementRequest(const CGHeroInstance * h, const
 
 			if (node.layer != currentLayer)
 				break;  // layer changed, end this movement batch
+			if(needsTransit(node) != useTransit)
+				break;
 
 			int3 coord = h->convertFromVisitablePos(node.coord);
 			pathToMove.push_back(coord);

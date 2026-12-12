@@ -26,6 +26,8 @@ public:
 	bool townSelectionAllowed() const { return allowTownSelection; }
 
 private:
+	ESpellCastResult beginCast(SpellCastEnvironment * env, const AdventureSpellCastParameters & parameters, const AdventureSpellMechanics & mechanics) const override;
+	const CGTownInstance * realmDestination(SpellCastEnvironment * env, const AdventureSpellCastParameters & parameters) const;
 	bool shouldOfferTownInDialog(const CGTownInstance * town) const override;
 	void configureDialogTitleAndDescription(MetaString & title, MetaString & description) const override;
 	ESpellCastResult beginCastExtraChecks(SpellCastEnvironment * env, const AdventureSpellCastParameters & parameters, const std::vector<const CGTownInstance *> & towns) const override;

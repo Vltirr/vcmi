@@ -21,6 +21,7 @@
 #include "battle/BattleInterface.h"
 #include "battle/BattleWindow.h"
 #include "GameEngine.h"
+#include "media/ISoundPlayer.h"
 #include "GameInstance.h"
 #include "gui/WindowHandler.h"
 #include "widgets/MiscWidgets.h"
@@ -160,6 +161,12 @@ static void showEagleEyeLearnedSpellsDialog(CClient & cl, ObjectInstanceID heroI
 	assert(hero);
 	// spells learned at the start of a battle arrive with the battle window already open, which hides the info bar
 	callInterfaceIfPresent(cl, player, &CGameInterface::showInfoDialog, EInfoWindowMode::MODAL, UIHelper::getEagleEyeInfoWindowText(*hero, spells), UIHelper::getSpellsComponents(spells), soundBase::soundID(0));
+}
+
+void ApplyClientNetPackVisitor::visitSetRealmMagicResearch(SetRealmMagicResearch & pack)
+{
+	if(GAME->interface() && GAME->interface()->playerID == pack.player)
+		ENGINE->sound().playSound(soundBase::MYSTERY);
 }
 
 void ApplyClientNetPackVisitor::visitSetResources(SetResources & pack)
@@ -1077,6 +1084,11 @@ void ApplyClientNetPackVisitor::visitAdvmapSpellCast(AdvmapSpellCast & pack)
 
 void ApplyClientNetPackVisitor::visitShowWorldViewEx(ShowWorldViewEx & pack)
 {
+	if(pack.terrainRadius >= 0)
+	{
+		callOnlyThatInterface(cl, pack.player, &CGameInterface::showRealmWorldView, pack.objectPositions, pack.showTerrain, pack.terrainCenter, pack.terrainRadius);
+		return;
+	}
 	callOnlyThatInterface(cl, pack.player, &CGameInterface::showWorldViewEx, pack.objectPositions, pack.showTerrain);
 }
 

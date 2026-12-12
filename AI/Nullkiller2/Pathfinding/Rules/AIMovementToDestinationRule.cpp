@@ -9,6 +9,8 @@
 */
 #include "StdInc.h"
 #include "AIMovementToDestinationRule.h"
+#include "../../../../lib/spells/RealmMagic.h"
+#include "../../../../lib/spells/CSpellHandler.h"
 
 namespace NK2AI
 {
@@ -16,6 +18,7 @@ namespace AIPathfinding
 {
 	AIMovementToDestinationRule::AIMovementToDestinationRule(const std::shared_ptr<AINodeStorage> & nodeStorage, const bool allowBypassObjects, CCallback & cc)
 		: nodeStorage(nodeStorage), allowBypassObjects(allowBypassObjects), cc(cc)
+		, realmFly(cc.getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC) ? LIBRARY->spells()->getByName("core:fly") : nullptr)
 	{
 	}
 
@@ -26,6 +29,22 @@ namespace AIPathfinding
 		CPathfinderHelper * pathfinderHelper
 	) const
 	{
+		if(realmFly && source.node->layer == EPathfindingLayer::AIR && destination.node->layer == EPathfindingLayer::LAND)
+		{
+			const auto * node = nodeStorage->getAINode(source.node);
+			const auto * hero = node->actor->hero;
+			if(hero && hero->learnedRealmMagicLevel(realmFly->getId()) > 0
+				&& ((node->dayFlags & DayFlags::FLY_CAST) || hero->realmMagicFlightOrigin
+					|| hero->hasBonus(Selector::source(BonusSource::SPELL_EFFECT, BonusSourceID(realmFly->getId())).And(Selector::type()(BonusType::FLYING_MOVEMENT)))))
+			{
+				const auto origin = node->flightOrigin.isValid() ? node->flightOrigin : source.coord;
+				if(!nodeStorage->travelAccess(hero, origin).canLand(destination.coord))
+				{
+					destination.blocked = true;
+					return;
+				}
+			}
+		}
 		auto blocker = getBlockingReason(source, destination, pathfinderConfig, pathfinderHelper);
 
 		if(blocker == BlockingReason::NONE)

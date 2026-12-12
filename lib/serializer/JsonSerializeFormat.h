@@ -332,12 +332,14 @@ public:
 	{
 		if (saving)
 		{
-			std::map<std::string, T> fieldValue;
-
+			if(value.empty())
+				return;
+			auto field = enterStruct(fieldName);
 			for (const auto & [key, val] : value)
-				fieldValue[Key::encode(key.getNum())] = val;
-
-			serializeInternal(fieldName, fieldValue);
+			{
+				auto number = val;
+				serializeInt(Key::encode(key.getNum()), number);
+			}
 		}
 		else
 		{

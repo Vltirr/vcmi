@@ -9,6 +9,7 @@
  */
 #include "StdInc.h"
 #include "CKingdomInterface.h"
+#include "CRealmMagicWindow.h"
 
 #include "CCastleInterface.h"
 #include "CPlayerState.h"
@@ -903,6 +904,7 @@ CTownItem::CTownItem(const CGTownInstance * Town)
 
 	fastTownHall = std::make_shared<CButton>(Point(69, 31), AnimationPath::builtin("castleInterfaceQuickAccess"), CButton::tooltip(), [this]() { std::make_shared<CCastleBuildings>(town)->enterTownHall(); });
 	fastTownHall->setOverlay(std::make_shared<CAnimImage>(AnimationPath::builtin("ITMTL"), town->hallLevel()));
+	activeSpells = CRealmMagicWindow::townActiveSpellsIcon(Point(45, 6), town);
 
 	int imageIndex = town->fortLevel() == CGTownInstance::EFortLevel::NONE ? 3 : town->fortLevel() - 1;
 	fastArmyPurchase = std::make_shared<CButton>(Point(111, 31), AnimationPath::builtin("castleInterfaceQuickAccess"), CButton::tooltip(), [this]() { std::make_shared<CCastleBuildings>(town)->enterToTheQuickRecruitmentWindow(); });

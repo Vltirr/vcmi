@@ -19,6 +19,7 @@
 #include "../TurnTimerHandler.h"
 
 #include "../../lib/CPlayerState.h"
+#include "../../lib/IGameSettings.h"
 #include "../../lib/mapping/CMap.h"
 #include "../../lib/mapObjects/CGObjectInstance.h"
 #include "../../lib/mapObjects/CGHeroInstance.h"
@@ -26,6 +27,7 @@
 #include "../../lib/gameState/CGameState.h"
 #include "../../lib/pathfinder/CPathfinder.h"
 #include "../../lib/pathfinder/PathfinderOptions.h"
+#include "../../lib/spells/RealmMagic.h"
 
 TurnOrderProcessor::TurnOrderProcessor(CGameHandler * owner):
 	gameHandler(owner)
@@ -416,6 +418,26 @@ bool TurnOrderProcessor::onPlayerEndsTurn(PlayerColor which)
 		gameHandler->complain("Cannot end turn before resolving activities!");
 		return false;
 	}
+
+	if(gameHandler->gameInfo().getSettings().getBoolean(EGameSettings::SPELLS_REALM_MAGIC))
+		for(const auto * hero : gameHandler->gameInfo().getPlayerState(which)->getHeroes())
+		{
+			if(hero->inBoat() || hero->getVisitedTown())
+				continue;
+			const auto * tile = gameHandler->gameInfo().getTileUnchecked(hero->visitablePos());
+			if(!tile)
+				continue;
+			const bool overObstacle = std::any_of(tile->blockingObjects.begin(), tile->blockingObjects.end(), [&](ObjectInstanceID object)
+			{
+				return object != hero->id && !vstd::contains(tile->visitableObjects, object);
+			});
+			if(!tile->entrableTerrain(true, false) || overObstacle
+				|| (hero->realmMagicFlightOrigin && !RealmMagic::canLandAfterFly(gameHandler->gameInfo(), *hero, hero->visitablePos())))
+			{
+				gameHandler->complain("A hero must finish flying or walking on water before ending the turn!");
+				return false;
+			}
+		}
 
 	gameHandler->onPlayerTurnEnded(which);
 

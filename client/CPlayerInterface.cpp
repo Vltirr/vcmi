@@ -120,6 +120,8 @@
 #include "../lib/serializer/ESerializationVersion.h"
 
 #include "../lib/spells/CSpell.h"
+#include "../lib/spells/RealmMagic.h"
+#include "../lib/spells/CSpellHandler.h"
 
 #include "../lib/filesystem/Filesystem.h"
 #include "../lib/filesystem/SavegamePath.h"
@@ -1218,21 +1220,55 @@ void CPlayerInterface::showMapObjectSelectDialog(QuestionID questionID, const Co
 		}
 	}
 
-	auto selectCallback = [this, questionID, objectGuiOrdered](int selection)
+	const auto spell = icon.type == ComponentType::SPELL ? icon.subType.as<SpellID>() : SpellID::NONE;
+	const auto * hero = localState->getCurrentHero();
+	const bool showTownPortalRange = hero && spell.hasValue() && spell.toSpell()->getJsonKey() == "core:townPortal"
+		&& hero->castableRealmMagicLevel(spell.toSpell()) == 4;
+	const bool showRange = showTownPortalRange || (hero && spell.hasValue() && spell.toSpell()->identifier == "manaAlchemy");
+	const auto previousSpell = localState->getCurrentSpell();
+	if(showTownPortalRange)
+		adventureInt->centerOnObject(hero);
+	if(showRange)
+		localState->setCurrentSpell(spell);
+	const auto clearRange = [this, showRange, previousSpell]()
 	{
+		if(showRange)
+		{
+			localState->setCurrentSpell(previousSpell);
+			ENGINE->windows().totalRedraw();
+		}
+	};
+	auto selectCallback = [this, questionID, objectGuiOrdered, clearRange](int selection)
+	{
+		clearRange();
 		cb->sendQuestionAnswer(objectGuiOrdered[selection], questionID);
 	};
 
-	auto cancelCallback = [this, questionID]()
+	auto cancelCallback = [this, questionID, clearRange]()
 	{
+		clearRange();
 		cb->sendQuestionAnswer(std::nullopt, questionID);
 	};
 
 	auto wnd = std::make_shared<CObjectListWindow>(tempList, localIcon, localTitle, localDescription, selectCallback, 0, images);
+	constexpr int selectorMargin = 8;
+	const int townPreviewSelectorX = (wnd->pos.x + selectorMargin) / 2;
 	wnd->onExit = cancelCallback;
 	wnd->onPopup = [this, objectGuiOrdered](int index) { CRClickPopup::createAndPush(cb->getObj(objectGuiOrdered[index]), ENGINE->getCursorPosition()); };
-	wnd->onClicked = [this, objectGuiOrdered](int index) { adventureInt->centerOnObject(cb->getObj(objectGuiOrdered[index])); ENGINE->windows().totalRedraw(); };
+	wnd->onClicked = [this, objectGuiOrdered, showTownPortalRange, townPreviewSelectorX, window = wnd.get()](int index)
+	{
+		int visibleLeft = 0;
+		if(showTownPortalRange)
+		{
+			window->moveTo(Point(townPreviewSelectorX, window->pos.y));
+			visibleLeft = window->pos.right() + selectorMargin;
+		}
+		adventureInt->centerOnObject(cb->getObj(objectGuiOrdered[index]), visibleLeft);
+		ENGINE->windows().totalRedraw();
+	};
 	ENGINE->windows().pushWindow(wnd);
+	if(showRange)
+		ENGINE->windows().totalRedraw();
 }
 
 void CPlayerInterface::tileRevealed(const FowTilesType &pos)
@@ -1291,6 +1327,11 @@ void CPlayerInterface::heroBonusChanged( const CGHeroInstance *hero, const Bonus
 		localState->verifyPath(hero);
 }
 
+bool CPlayerInterface::isRealmFlyPathAllowed(const CGHeroInstance * hero, const CGPath & path) const
+{
+	return movementController->isRealmFlyPathAllowed(hero, path);
+}
+
 void CPlayerInterface::moveHero( const CGHeroInstance *h, const CGPath& path )
 {
 	LOG_TRACE(logGlobal);
@@ -1301,6 +1342,11 @@ void CPlayerInterface::moveHero( const CGHeroInstance *h, const CGPath& path )
 
 	if (!h)
 		return; //can't find hero
+	if(!isRealmFlyPathAllowed(h, path))
+	{
+		showInfoDialog(LIBRARY->generaltexth->translate("vcmi.realmMagic.flyLandingBlocked"));
+		return;
+	}
 
 	// A level-up chain keeps input blocked after its window closes, until QuestionResolved
 	// advances or completes the chain.
@@ -2174,6 +2220,11 @@ void CPlayerInterface::showWorldViewEx(const std::vector<ObjectPosInfo>& objectP
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
 	adventureInt->openWorldView(objectPositions, showTerrain );
+}
+
+void CPlayerInterface::showRealmWorldView(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain, const int3 & center, int64_t radius)
+{
+	adventureInt->openWorldView(objectPositions, showTerrain, center, radius);
 }
 
 void CPlayerInterface::setColorScheme(ColorScheme scheme)

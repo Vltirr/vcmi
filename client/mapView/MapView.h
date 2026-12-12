@@ -84,10 +84,10 @@ public:
 	void onCenteredTile(const int3 & tile);
 
 	/// Moves current view to specified object
-	void onCenteredObject(const CGObjectInstance * target);
+	void onCenteredObject(const CGObjectInstance * target, int visibleLeft = 0);
 
 	/// Switches view to "View Earth" / "View Air" mode, displaying downscaled map with overlay
-	void onViewSpellActivated(uint32_t tileSize, const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain);
+	void onViewSpellActivated(uint32_t tileSize, const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain, const int3 & center, int64_t radius);
 
 	/// Switches view to downscaled View World
 	void onViewWorldActivated(uint32_t tileSize);

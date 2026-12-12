@@ -31,6 +31,7 @@
 #include "../../lib/spells/ISpellMechanics.h"
 #include "../../lib/spells/adventure/AdventureSpellEffect.h"
 #include "../../lib/spells/CSpell.h"
+#include "../../lib/spells/RealmMagic.h"
 
 static std::string getAiHeroRoleDebugText(const MapRendererBaseContext::MapObjectsList & objects, const MapRendererBaseContext & context)
 {
@@ -426,9 +427,27 @@ bool MapRendererAdventureContext::showSpellRange(const int3 & position) const
 
 	if (!hero || !spell.hasValue())
 		return false;
+	const auto * definition = spell.toSpell();
+	const int level = hero->castableRealmMagicLevel(definition);
+	if(level > 0)
+	{
+		const auto key = definition->getJsonKey();
+		if(key == "core:townPortal" && level == 4)
+			return !RealmMagic::withinRadius(hero->visitablePos(), position,
+				RealmMagic::townPortalRadius(level, hero->getEffectPower(definition)), RealmMagic::townPortalPlanePenalty);
+		if(definition->identifier == "manaAlchemy")
+			return position.z != hero->visitablePos().z || !RealmMagic::withinRadius(hero->visitablePos(), position, 5LL + hero->getEffectPower(definition));
+		if(key == "core:summonBoat" || key == "core:scuttleBoat" || key == "core:dimensionDoor")
+		{
+			const int64_t power = hero->getEffectPower(definition);
+			const int64_t radius = key == "core:dimensionDoor" ? std::min<int64_t>(20, power)
+				: key == "core:summonBoat" ? std::min<int64_t>(50, 4 * power) : std::min<int64_t>(25, 2 * power);
+			return position.z != hero->visitablePos().z || !RealmMagic::withinRadius(hero->visitablePos(), position, radius);
+		}
+	}
 
-	const auto * spellEffect = spell.toSpell()->getAdventureMechanics().getEffectAs<AdventureSpellRangedEffect>(hero);
-	return !spellEffect->isTargetInRange(GAME->interface()->cb.get(), hero, position);
+	const auto * spellEffect = definition->getAdventureMechanics().getEffectAs<AdventureSpellRangedEffect>(hero);
+	return spellEffect && !spellEffect->isTargetInRange(GAME->interface()->cb.get(), hero, position);
 }
 
 MapRendererAdventureTransitionContext::MapRendererAdventureTransitionContext(const MapRendererContextState & viewState)
@@ -603,8 +622,20 @@ double MapRendererSpellViewContext::objectTransparency(ObjectInstanceID objectID
 bool MapRendererSpellViewContext::isVisible(const int3 & coordinates) const
 {
 	if(showAllTerrain)
-		return isInMap(coordinates);
+	{
+		if(terrainRadius < 0)
+			return isInMap(coordinates);
+		const int64_t dx = int64_t(terrainCenter.x) - coordinates.x;
+		const int64_t dy = int64_t(terrainCenter.y) - coordinates.y;
+		if(isInMap(coordinates) && (terrainRadius >= std::abs(dx) + std::abs(dy) || dx * dx + dy * dy <= terrainRadius * terrainRadius))
+			return true;
+	}
 	return MapRendererBaseContext::isVisible(coordinates);
+}
+
+bool MapRendererSpellViewContext::showSpellRange(const int3 & coordinates) const
+{
+	return terrainRadius >= 0 && !RealmMagic::withinRadius(terrainCenter, coordinates, terrainRadius);
 }
 
 size_t MapRendererSpellViewContext::overlayImageIndex(const int3 & coordinates) const

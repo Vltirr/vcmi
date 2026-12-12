@@ -678,7 +678,11 @@ int CPathfinderHelper::getMovementCost(
 	else if(isAirLayer)
 	{
 		int baseCost = gameInfo.getSettings().getInteger(EGameSettings::HEROES_MOVEMENT_COST_BASE);
-		vstd::amin(movementCost, baseCost + ti->getFlyingMovementValue());
+		const int flightCost = baseCost + ti->getFlyingMovementValue();
+		if(ti->hasRealmFlyingMovement() && (dstTile->isWater() || dstTile->blocked()))
+			movementCost = flightCost;
+		else
+			vstd::amin(movementCost, flightCost);
 	}
 	else if(isWaterLayer && ti->hasWaterWalking())
 		movementCost = static_cast<int>(movementCost * (100.0 + ti->getWaterWalkingValue()) / 100.0);
